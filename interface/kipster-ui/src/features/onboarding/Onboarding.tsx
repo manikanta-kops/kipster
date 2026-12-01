@@ -30,6 +30,7 @@ import {
 import { PlatformContext } from '../../platform/context'
 import { KipHead } from '../../components/Kip'
 import { permissionAskedKey } from '../notifications/settings'
+import { ModelStep, saveModel, type ModelChoice } from './ModelStep'
 import {
   adminSuggestions,
   appearanceChoices,
@@ -113,6 +114,9 @@ interface Setup {
   adminId: string
   org: string
   orgId: string
+  model: ModelChoice | null
+  /** Whether the model step has models to pick from; null until it knows. */
+  modelOffered: boolean | null
   starters: Starter[]
   picked: string[]
   created: string[]
@@ -191,6 +195,8 @@ function Onboarding({
           adminId: admin.id,
           org: org.name,
           orgId: org.id,
+          model: null,
+          modelOffered: null,
           starters,
           picked: [],
           created: starters
@@ -305,11 +311,7 @@ function Step({
   const [error, setError] = useState('')
   const first = useRef<HTMLElement | null>(null)
   useEffect(() => {
-    const timer = window.setTimeout(
-      () => first.current?.focus({ preventScroll: true }),
-      300,
-    )
-    return () => window.clearTimeout(timer)
+    first.current?.focus({ preventScroll: true })
   }, [])
 
   async function save(action: () => Promise<unknown>) {
@@ -485,6 +487,26 @@ function Step({
             ))}
           </div>
         </>
+      )
+      break
+    }
+    case 'model': {
+      const { model } = setup
+      ready = model !== null || setup.modelOffered === false
+      why = setup.modelOffered ? 'Pick a model to continue' : ''
+      submit = () =>
+        model
+          ? void save(() =>
+              saveModel(client, setup.adminId, setup.orgId, model, timeout()),
+            )
+          : next()
+      content = (
+        <ModelStep
+          client={client}
+          adminId={setup.adminId}
+          model={setup.model}
+          change={change}
+        />
       )
       break
     }

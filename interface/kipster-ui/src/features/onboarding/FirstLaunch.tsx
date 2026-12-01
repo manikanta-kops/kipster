@@ -13,7 +13,13 @@ import type {
   SetupProvider,
   SetupResult,
 } from '../../platform/platform'
-import { looks } from './content'
+import { diskAccess, installText, looks } from './content'
+import {
+  InstallProgress,
+  timeLeft,
+  track,
+  type Tracked,
+} from './InstallProgress'
 import { Intro } from './intro/Intro'
 
 type Setup = NonNullable<Platform['setup']>
@@ -305,7 +311,8 @@ export function Connect({
   )
 }
 
-type RowId = 'node' | 'ai' | 'brew' | 'database' | 'backend' | 'disk'
+type RowId =
+  'node' | 'installer' | 'ai' | 'brew' | 'database' | 'backend' | 'disk'
 type RowState = 'idle' | 'work' | 'wait' | 'ok' | 'fail' | 'skip'
 interface Row {
   state: RowState
@@ -316,6 +323,11 @@ interface Row {
 const rows: { id: RowId; title: string; detail?: string; working: string }[] = [
   { id: 'node', title: 'Node runtime', working: 'Downloading and verifying' },
   {
+    id: 'installer',
+    title: 'Kipster installer',
+    working: 'Downloading and verifying',
+  },
+  {
     id: 'ai',
     title: 'Claude and Codex',
     working: 'Looking for Claude and Codex',
@@ -325,14 +337,14 @@ const rows: { id: RowId; title: string; detail?: string; working: string }[] = [
     id: 'database',
     title: 'Database',
     detail: 'PostgreSQL 18 with pgvector',
-    working: 'Installing PostgreSQL 18',
+    working: 'Checking PostgreSQL 18',
   },
   {
     id: 'backend',
     title: 'Kipster Backend',
-    working: 'Installing the backend, adapters, plugins and models',
+    working: 'Getting ready',
   },
-  { id: 'disk', title: 'Full Disk Access', working: 'Waiting for you' },
+  { id: 'disk', title: diskAccess.title, working: 'Checking' },
 ]
 
 const goals: Partial<Record<RowId, string>> = {
@@ -362,22 +374,59 @@ function Install({
   const [providers, setProviders] = useState<SetupProvider[]>([])
   const [address, setAddress] = useState('')
   const [skipping, setSkipping] = useState(false)
-  const [settingsOpened, setSettingsOpened] = useState(false)
+  const [progress, setProgress] = useState<Partial<Record<RowId, Tracked>>>({})
+  const [asking, setAsking] = useState(false)
   const check = useRef('')
   const current = rows[index]?.id
   const set = (id: RowId, row: Row) =>
     setState((all) => ({ ...all, [id]: row }))
   const again = () => setAttempt((n) => n + 1)
 
-  useEffect(() => {
-    if (!current || current === 'disk') {
-      if (current === 'disk')
-        setState((all) => ({
-          ...all,
-          disk: { state: 'wait', status: 'Waiting for you' },
-        }))
-      return
+  useEffect(
+    () =>
+      setup.onProgress((next) => {
+        if (next.step !== 'restart')
+          setProgress((all) => ({
+            ...all,
+            [next.step]: track(all[next.step as RowId], next, Date.now()),
+          }))
+      }),
+    [setup],
+  )
+  useEffect(() => () => void setup.access.close(), [setup])
+
+  const restart = async () => {
+    set('disk', { state: 'work', status: 'Restarting Kipster' })
+    const result = await setup
+      .run('fix', 'restart')
+      .catch((failure): SetupResult => ({
+        step: 'restart',
+        ok: false,
+        error: String(failure),
+      }))
+    if (result.ok) {
+      set('disk', { state: 'ok', status: 'On' })
+      setIndex(rows.length)
+    } else
+      set('disk', {
+        state: 'wait',
+        status: result.error ?? result.detail ?? 'Kipster did not restart',
+      })
+  }
+  const turnOn = async () => {
+    setSkipping(false)
+    setAsking(true)
+    set('disk', { state: 'wait', status: 'Waiting for you' })
+    try {
+      if (await setup.access.request(diskAccess.panel)) await restart()
+    } catch (failure) {
+      set('disk', { state: 'wait', status: String(failure) })
     }
+    setAsking(false)
+  }
+
+  useEffect(() => {
+    if (!current) return
     let live = true
     const title = rows[index]!
     const show = (row: Row) => live && set(current, row)
@@ -389,13 +438,20 @@ function Install({
     const problem = (result: SetupResult) =>
       result.error ?? result.detail ?? 'This step did not finish.'
     show({ state: 'work', status: title.working })
+    setProgress((all) => ({ ...all, [current]: undefined }))
     void (async () => {
-      if (current === 'node') {
+      if (current === 'disk') {
+        // Access that was already on needs no restart: Core started with it.
+        const granted = await setup.access.granted().catch(() => false)
+        if (granted) return finish('On')
+        return show({ state: 'wait', status: 'Waiting for you' })
+      }
+      if (current === 'node' || current === 'installer') {
         for (let tries = 0; ; tries++) {
           try {
-            const prepared = await setup.prepare()
-            check.current = prepared.check
-            return finish('Node runtime ready')
+            const command = await setup.prepare(current)
+            if (command) check.current = command
+            return finish('Ready')
           } catch (failure) {
             if (tries === 0) continue
             return show({
@@ -545,59 +601,37 @@ function Install({
       return (
         <>
           <p className="ob-small">
-            {settingsOpened
-              ? 'In Full Disk Access, drag Kipster Backend from the Finder window into the list, then turn it on.'
-              : 'Lets kips read the files you point them to.'}
+            {asking ? diskAccess.panel : diskAccess.text}
           </p>
           <div className="ob-row-actions">
-            {settingsOpened ? (
+            {!asking && (
               <button
                 type="button"
                 className="ob-primary"
-                onClick={() => {
-                  set('disk', { state: 'work', status: 'Restarting Kipster' })
-                  void setup.run('fix', 'restart').then((result) => {
-                    if (result.ok) {
-                      set('disk', {
-                        state: 'ok',
-                        status: 'Full Disk Access is on',
-                      })
-                      setIndex(rows.length)
-                    } else
-                      set('disk', {
-                        state: 'wait',
-                        status:
-                          result.error ??
-                          result.detail ??
-                          'Kipster did not restart',
-                      })
-                  })
-                }}
+                onClick={() => void turnOn()}
               >
-                I turned it on
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="ob-primary"
-                onClick={() => {
-                  setSettingsOpened(true)
-                  void setup.run('fix', 'disk')
-                }}
-              >
-                Open Settings
+                {diskAccess.turnOn}
               </button>
             )}
             <button
               type="button"
               className="ob-ghost"
-              onClick={() => setSkipping(true)}
+              onClick={() => {
+                void setup.access.close()
+                setSkipping(true)
+              }}
             >
-              Skip
+              {diskAccess.notNow}
             </button>
           </div>
         </>
       )
+    if (id === 'disk' && row.state === 'ok')
+      return <p className="ob-small">{diskAccess.done}</p>
+    if (row.state === 'work' && progress[id])
+      return <InstallProgress progress={progress[id]} />
+    if (id === 'backend' && row.state === 'ok' && progress.backend)
+      return <p className="ob-small">{installText.done}</p>
     if (row.state === 'fail') {
       const prompt = [
         `I’m setting up Kipster on this Mac. The ${rows.find((r) => r.id === id)!.title} step failed twice.`,
@@ -640,6 +674,15 @@ function Install({
     return null
   }
 
+  const status = (id: RowId) => {
+    const row = state[id]
+    const step = progress[id]
+    if (row.state !== 'work' || !step) return row.status
+    if (step.percent === undefined)
+      return installText.stages[step.stage]?.doing ?? row.status
+    return timeLeft(step) ?? ''
+  }
+
   return (
     <div className="ob-panel ob-wide">
       <h1>Setting up Kipster on this Mac</h1>
@@ -654,7 +697,7 @@ function Install({
               <div className="ob-row-title">
                 <b>{row.title}</b>
                 {row.detail && <small>{row.detail}</small>}
-                <span className="ob-row-status">{state[row.id].status}</span>
+                <span className="ob-row-status">{status(row.id)}</span>
               </div>
               {extra(row.id)}
             </div>
@@ -694,19 +737,16 @@ function Install({
             aria-modal="true"
             aria-labelledby="ob-skip-title"
           >
-            <h2 id="ob-skip-title">Skip Full Disk Access?</h2>
-            <p className="ob-lead">
-              Kips will ask the first time they open Documents, Desktop or
-              Downloads. Some data, like Mail and Messages, won’t work without
-              it.
-            </p>
+            <h2 id="ob-skip-title">{diskAccess.skip.title}</h2>
+            <p className="ob-lead">{diskAccess.skip.text}</p>
             <div className="ob-actions">
               <button
                 type="button"
                 className="ob-ghost"
-                onClick={() => setSkipping(false)}
+                disabled={asking}
+                onClick={() => void turnOn()}
               >
-                Turn it on
+                {diskAccess.turnOn}
               </button>
               <span className="ob-grow" />
               <button
@@ -719,7 +759,7 @@ function Install({
                   setIndex(rows.length)
                 }}
               >
-                Skip for now
+                {diskAccess.skip.confirm}
               </button>
             </div>
           </div>

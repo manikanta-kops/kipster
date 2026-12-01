@@ -29,8 +29,7 @@ export interface HostSetting {
   set(on: boolean): Promise<void>
 }
 
-export type SetupStep =
-  'ai' | 'brew' | 'database' | 'backend' | 'disk' | 'restart'
+export type SetupStep = 'ai' | 'brew' | 'database' | 'backend' | 'restart'
 export interface SetupProvider {
   id: string
   name: string
@@ -55,6 +54,19 @@ export type SetupTerminal =
   | 'codex-login'
   | 'claude-fix'
   | 'codex-fix'
+
+/** What a running step is doing. Bytes are there only while something downloads. */
+export interface SetupProgress {
+  step: SetupStep | 'node' | 'installer'
+  stage: string
+  percent?: number
+  /** Bytes of the current file. */
+  done?: number
+  total?: number
+  /** Bytes still to download in this step. */
+  left?: number
+  state?: 'slow' | 'lost'
+}
 
 /** Host services, separate from the Kipster Protocol and execution adapters. */
 export interface Platform {
@@ -84,12 +96,22 @@ export interface Platform {
   openExternal?(url: string): Promise<void>
   /** Installs Kipster Backend on this computer, one step at a time. */
   setup?: {
-    /** Downloads the verified Node runtime and installer. `check` is the Terminal command that checks a step, with STEP in place of its name. */
-    prepare(): Promise<{ version: string; check: string }>
+    /** Downloads the verified Node runtime or installer. The installer answers with the Terminal command that checks a step, with STEP in place of its name. */
+    prepare(part: 'node' | 'installer'): Promise<string | null>
     run(action: 'check' | 'fix', step: SetupStep): Promise<SetupResult>
     /** Opens Terminal for a step only the person can finish. */
     terminal(kind: SetupTerminal, prompt?: string): Promise<void>
+    onProgress(listener: (progress: SetupProgress) => void): () => void
+    /** Full Disk Access of Kipster Backend. */
+    access: {
+      granted(): Promise<boolean>
+      /** Opens System Settings with the drag panel. False when the person closes it without turning access on. */
+      request(hint: string): Promise<boolean>
+      close(): Promise<void>
+    }
   }
+  /** Moves the window, and zooms it as a double-click on a title bar does. */
+  window?: { drag(): void; zoom(): void }
   /** The app icon badge; 0 clears it. */
   badge?: { set(count: number): Promise<void> }
   app?: {

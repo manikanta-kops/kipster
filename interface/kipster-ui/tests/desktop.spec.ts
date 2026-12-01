@@ -43,6 +43,9 @@ async function fakeConnection(page: Page, endpoint = localBackendURL) {
   return { session, requests }
 }
 
+// Requests still in flight when a test ends must not fail it.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }))
+
 const savedConnection = (page: Page) =>
   page.evaluate((key) => localStorage.getItem(key), backendStorageKey)
 

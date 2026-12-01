@@ -6,7 +6,7 @@ import { userInfo } from 'node:os'
 import { join } from 'node:path'
 import { run } from '../src/process.mjs'
 import { json } from '../src/files.mjs'
-import { choosePort, createDatabase, databaseReady, postgres } from '../src/setup.mjs'
+import { backendProgress, choosePort, createDatabase, databaseReady, postgres } from '../src/setup.mjs'
 
 const skip = !process.env.KIPSTER_TEST_DATABASE_URL && 'Run npm run test:postgres for real PostgreSQL tests.'
 const env = { ...process.env, LC_ALL: 'C' }
@@ -64,4 +64,19 @@ test('setup keeps the port of a stopped PostgreSQL that holds other databases', 
   t.after(() => blocker.close())
   await assert.rejects(choosePort(env, used.data, used.bin), /another program uses its port/)
   assert.equal(await readFile(join(used.data, 'postgresql.conf'), 'utf8'), before)
+})
+test('the backend step reports downloads by bytes up to 90 percent, then each install stage', () => {
+  const events = [], plan = [{ stage: 'memory', url: 'a', size: 100 }, { stage: 'speech', url: 'b', size: 300 }]
+  const { onDownload, onStep } = backendProgress(event => events.push(event), plan)
+  onDownload({ url: 'a', done: 50, total: 100 })
+  onDownload({ url: 'b', done: 150, total: 300, state: 'slow' })
+  onDownload({ url: 'unknown', done: 1, total: 1 })
+  onDownload({ url: 'b', done: 300, total: 300 })
+  for (const step of ['downloading', 'backing-up', 'installing', 'migrating', 'restarting']) onStep(step)
+  assert.deepEqual(events, [
+    { stage: 'memory', percent: 11, done: 50, total: 100, left: 350 },
+    { stage: 'speech', percent: 56, done: 150, total: 300, left: 150, state: 'slow' },
+    { stage: 'speech', percent: 90, done: 300, total: 300, left: 0 },
+    { stage: 'install', percent: 90 }, { stage: 'install', percent: 92 }, { stage: 'database', percent: 96 }, { stage: 'start', percent: 98 },
+  ])
 })

@@ -993,7 +993,6 @@ test('a kip turn reads as one reply and what waits on you follows its latest mes
     latest.getByRole('button', { name: 'Send answer' }),
   ).toBeVisible()
   await expect(pane.locator('.thread-reply')).toHaveCount(3)
-  await expect(pane.getByText('2 replies', { exact: true })).toBeVisible()
   await expect(pane.locator('.thread-reply .message-meta strong')).toHaveText([
     'You',
     'Atlas',
@@ -1032,7 +1031,7 @@ test('progress notes a kip writes while working sit in its work, not the convers
   await expect(
     pane.locator('.thread-reply .message-text', { hasText: 'Chrome' }),
   ).toHaveCount(0)
-  await expect(pane.getByText('1 reply', { exact: true })).toBeVisible()
+  await expect(pane.locator('.thread-reply')).toHaveCount(2)
   await block.getByRole('button', { name: /Needs your answer/ }).click()
   await expect(block.locator('.work-step.progress-note')).toHaveCount(0)
   await expect(block.getByRole('button', { name: 'Send answer' })).toBeVisible()

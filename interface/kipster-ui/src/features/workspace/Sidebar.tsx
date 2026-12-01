@@ -197,7 +197,7 @@ export function Sidebar({
         className={`sidebar ${drawer ? 'drawer' : ''}`}
         aria-label="Workspace"
       >
-        <div className="sidebar-top" data-tauri-drag-region>
+        <div className="sidebar-top" data-window-drag>
           <button
             className="icon-button collapse-button"
             aria-label={

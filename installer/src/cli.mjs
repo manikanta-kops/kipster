@@ -31,8 +31,8 @@ in ~/Library/LaunchAgents: they start when the owner logs in and keep running
 while the screen is locked. They run through the Kipster app at
 "<home>/backend/Kipster Backend.app", so macOS shows their access as Kipster
 Backend. permissions opens Full Disk Access for it. runtime selects the Node it
-starts. setup prepares this Mac in ~/.kipster one step at a time and prints one
-JSON line per call.
+starts. setup prepares this Mac in ~/.kipster one step at a time and prints its
+result as the last JSON line, after any progress lines.
 --no-launchd starts Core without registering jobs and prints the generated plists.
 Use a private host JSON for database credentials, or KIPSTER_DATABASE_URL.
 Core owns automatic update scheduling and idle-work policy.`
@@ -84,7 +84,7 @@ export async function main(args = process.argv.slice(2)) {
   }
   await prerequisites()
   if (parsed.command === 'setup') {
-    console.log(JSON.stringify(await setup(parsed.action, parsed.step, { channel: parsed.channel, catalog: parsed.catalog })))
+    console.log(JSON.stringify(await setup(parsed.action, parsed.step, { channel: parsed.channel, catalog: parsed.catalog, report: progress => console.log(JSON.stringify({ progress })) })))
     return
   }
   if (parsed.command === 'install') {

@@ -7,6 +7,7 @@ import { paneSpring } from './app/motion'
 import { ConnectedApp } from './features/workspace/ConnectionSetup'
 import { trackInputModality } from './app/input-modality'
 import { guardFileDrops } from './features/media/file-drop'
+import { dragWindowFromTop } from './platform/window-drag'
 import './styles/app.css'
 
 trackInputModality()
@@ -15,6 +16,8 @@ if (usesOverlayTitleBar())
   document.documentElement.classList.add('titlebar-overlay')
 
 const platform = await resolvePlatform()
+if (usesOverlayTitleBar() && platform.window)
+  dragWindowFromTop(platform.window.drag, platform.window.zoom)
 if (__KIPSTER_TEST__)
   (await import('../tests/browser-bootstrap')).prepareBrowser(platform)
 let demoURL: string | undefined

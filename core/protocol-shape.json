@@ -289,7 +289,9 @@
         "notifyReplies": {"type":"optional","of":{"type":"boolean"}},
         "inAppBanners": {"type":"optional","of":{"type":"boolean"}},
         "dockBadge": {"type":"optional","of":{"type":"boolean"}},
-        "threadFilter": {"type":"optional","of":{"ref":"interfaceThreadFilter"}}
+        "threadFilter": {"type":"optional","of":{"ref":"interfaceThreadFilter"}},
+        "documentTextSize": {"type":"optional","of":{"ref":"interfaceDocumentTextSize"}},
+        "documentWidth": {"type":"optional","of":{"ref":"interfaceDocumentWidth"}}
       }
     },
     "learningUpdate": {
@@ -1641,7 +1643,9 @@
         "notifyReplies": {"type":"nullable","of":{"type":"boolean"}},
         "inAppBanners": {"type":"nullable","of":{"type":"boolean"}},
         "dockBadge": {"type":"nullable","of":{"type":"boolean"}},
-        "threadFilter": {"type":"nullable","of":{"type":"string"}}
+        "threadFilter": {"type":"nullable","of":{"type":"string"}},
+        "documentTextSize": {"type":"nullable","of":{"type":"string"}},
+        "documentWidth": {"type":"nullable","of":{"type":"string"}}
       }
     },
     "interfacePreferencesRecord": {
@@ -1657,7 +1661,9 @@
         "notifyReplies": {"type":"nullable","of":{"type":"boolean"}},
         "inAppBanners": {"type":"nullable","of":{"type":"boolean"}},
         "dockBadge": {"type":"nullable","of":{"type":"boolean"}},
-        "threadFilter": {"type":"nullable","of":{"type":"string"}}
+        "threadFilter": {"type":"nullable","of":{"type":"string"}},
+        "documentTextSize": {"type":"nullable","of":{"type":"string"}},
+        "documentWidth": {"type":"nullable","of":{"type":"string"}}
       }
     },
     "kipAnswerPart": {
@@ -3276,6 +3282,22 @@
         {"type":"literal","value":"settled"},
         {"type":"literal","value":"cancelled"},
         {"type":"literal","value":"superseded"}
+      ]
+    },
+    "interfaceDocumentTextSize": {
+      "type": "union",
+      "of": [
+        {"type":"literal","value":"small"},
+        {"type":"literal","value":"default"},
+        {"type":"literal","value":"large"}
+      ]
+    },
+    "interfaceDocumentWidth": {
+      "type": "union",
+      "of": [
+        {"type":"literal","value":"default"},
+        {"type":"literal","value":"wide"},
+        {"type":"literal","value":"full"}
       ]
     },
     "interfacePalette": {

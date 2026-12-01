@@ -5,6 +5,7 @@ import { ArtifactCard } from '../media/ArtifactCard'
 import type { Message as MessageModel, WorkspaceData } from './model'
 import { formatSize, formatTime } from './model'
 import { Markdown } from './Markdown'
+import { FoldedText, type Fold } from './MessageFold'
 import { kipName } from './kip-names'
 import { MessageActions } from './MessageActions'
 import { FileBadge } from '../media/FileBadge'
@@ -40,6 +41,7 @@ export function Message({
   trail,
   continued = false,
   placement = 'thread',
+  fold,
   openThread,
 }: {
   message: MessageModel
@@ -50,6 +52,8 @@ export function Message({
   continued?: boolean
   /** A root in the feed or a message in its thread; kip messages label each differently. */
   placement?: 'feed' | 'thread'
+  /** Lets a long message in a thread collapse. */
+  fold?: Fold
   /** Opens a linked thread, in whichever chat it lives. */
   openThread?: (threadId: string) => void
 }) {
@@ -79,20 +83,23 @@ export function Message({
     if (part.type === 'text') {
       // The feed previews all the text as one block, so the line limit applies once.
       if (placement === 'feed' && index !== firstTextPart) return null
+      if (placement === 'feed')
+        return (
+          <Markdown
+            key={index}
+            text={message.parts
+              .flatMap((p) => (p.type === 'text' ? [p.text] : []))
+              .join('\n\n')}
+            streaming={message.status === 'draft'}
+          />
+        )
       return (
-        <Markdown
+        <FoldedText
           key={index}
-          text={
-            placement === 'feed'
-              ? message.parts
-                  .flatMap((p) => (p.type === 'text' ? [p.text] : []))
-                  .join('\n\n')
-              : part.text
-          }
-          streaming={
-            message.status === 'draft' &&
-            (placement === 'feed' || index === lastTextPart)
-          }
+          text={part.text}
+          streaming={message.status === 'draft' && index === lastTextPart}
+          fold={fold}
+          part={index}
         />
       )
     }

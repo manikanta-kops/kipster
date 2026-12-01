@@ -155,20 +155,26 @@ export const interfacePalette = union(literal('glacier'), literal('alpenglow'), 
 export const interfaceTheme = union(literal('light'), literal('dark'), literal('system'))
 /** Which threads a chat's feed shows: all, those the person started, those other kips started, or routine runs. */
 export const interfaceThreadFilter = union(literal('all'), literal('you'), literal('kips'), literal('routines'))
+/** The text size of every document, in split and expanded view. */
+export const interfaceDocumentTextSize = union(literal('small'), literal('default'), literal('large'))
+/** The page width of every expanded document. */
+export const interfaceDocumentWidth = union(literal('default'), literal('wide'), literal('full'))
 /**
  * Installation-wide interface choices that every connected interface applies: colour palette, light or dark theme,
- * desktop alerts and which kinds of them, in-app banners, the app icon badge and the feed's thread filter. A null value
- * leaves the interface default. Readers treat an unknown palette, theme or thread filter as unset.
+ * desktop alerts and which kinds of them, in-app banners, the app icon badge, the feed's thread filter and how documents
+ * look. A null value leaves the interface default. Readers treat an unknown value of a string choice as unset.
  */
 const interfaceFields = { revision: integer(), palette: nullable(string()), theme: nullable(string()), desktopNotifications: nullable(boolean()),
-  notifyNeeds: nullable(boolean()), notifyFailures: nullable(boolean()), notifyReplies: nullable(boolean()), inAppBanners: nullable(boolean()), dockBadge: nullable(boolean()), threadFilter: nullable(string()) }
+  notifyNeeds: nullable(boolean()), notifyFailures: nullable(boolean()), notifyReplies: nullable(boolean()), inAppBanners: nullable(boolean()), dockBadge: nullable(boolean()), threadFilter: nullable(string()),
+  documentTextSize: nullable(string()), documentWidth: nullable(string()) }
 export const interfacePreferencesRecord = object(interfaceFields, false)
 export type InterfacePreferencesRecord = Infer<typeof interfacePreferencesRecord>
 export const interfacePreferences = object({ version: literal(1), ...interfaceFields }, false)
 export type InterfacePreferences = Infer<typeof interfacePreferences>
 /** Changes the given choices; an omitted one is unchanged. */
 export const interfacePreferencesWrite = object({ version: literal(1), palette: optional(interfacePalette), theme: optional(interfaceTheme), desktopNotifications: optional(boolean()),
-  notifyNeeds: optional(boolean()), notifyFailures: optional(boolean()), notifyReplies: optional(boolean()), inAppBanners: optional(boolean()), dockBadge: optional(boolean()), threadFilter: optional(interfaceThreadFilter) })
+  notifyNeeds: optional(boolean()), notifyFailures: optional(boolean()), notifyReplies: optional(boolean()), inAppBanners: optional(boolean()), dockBadge: optional(boolean()), threadFilter: optional(interfaceThreadFilter),
+  documentTextSize: optional(interfaceDocumentTextSize), documentWidth: optional(interfaceDocumentWidth) })
 export type InterfacePreferencesWrite = Infer<typeof interfacePreferencesWrite>
 
 /**

@@ -101,7 +101,7 @@ test('oversized live reply resynchronizes to complete saved text', async ({
     .click()
   const feed = page
     .locator('.feed-message')
-    .filter({ hasText: '__large_reply__' })
+    .filter({ hasText: 'large_reply' })
     .last()
   await feed.getByRole('button', { name: /^Open thread:/ }).press('Enter')
   await expect

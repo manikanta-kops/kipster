@@ -6,6 +6,7 @@ export type StepId =
   | 'theme'
   | 'admin'
   | 'org'
+  | 'model'
   | 'starters'
   | 'tools'
   | 'freedom'
@@ -27,6 +28,11 @@ export const steps: { id: StepId; title: string; lead?: string }[] = [
     id: 'org',
     title: 'Your first organization',
     lead: 'Organizations group your kips: one for personal life, one for a startup, and so on.',
+  },
+  {
+    id: 'model',
+    title: 'Pick a model for your kips',
+    lead: 'You can change it any time in Settings.',
   },
   {
     id: 'starters',
@@ -164,4 +170,55 @@ export const starterHues: Record<string, string> = {
   researcher: 'rose',
   writer: 'sage',
   coach: 'sky',
+}
+
+/** The Full Disk Access step of the install checklist. */
+export const diskAccess = {
+  title: 'Let your kips work on their own',
+  text: 'With Full Disk Access, your kips can work autonomously. Without it, they’ll have to interrupt you whenever they need permission to open your files.',
+  turnOn: 'Turn it on',
+  notNow: 'Not now',
+  panel: 'Drag Kipster Backend into the list above, then turn it on.',
+  done: 'Done. Your kips can work on their own.',
+  skip: {
+    title: 'No problem',
+    text: 'Your kips will ask when they need permission. You can turn this on anytime in System Settings.',
+    confirm: 'Continue',
+  },
+}
+
+/** Shown while the install checklist works, by what is happening right now. */
+export const installText = {
+  start: 'Good time for a coffee. We’ll take it from here.',
+  slow: 'Your internet is taking its time. No rush, we’re still going.',
+  lost: 'We lost the connection. We’ll pick up where we left off.',
+  done: 'All set. Thanks for waiting.',
+  /** What each stage does, and the message while it does it. */
+  stages: {
+    node: { doing: 'Downloading Node' },
+    installer: { doing: 'Downloading the installer' },
+    'postgres-install': { doing: 'Installing PostgreSQL 18' },
+    'postgres-start': { doing: 'Starting PostgreSQL 18' },
+    'database-create': { doing: 'Creating Kipster’s database' },
+    memory: {
+      doing: 'Downloading the memory search model',
+      message: 'Giving your kips a good memory.',
+    },
+    speech: {
+      doing: 'Downloading the speech-to-text model',
+      message: 'Teaching your kips to listen.',
+    },
+    install: {
+      doing: 'Installing Kipster',
+      message: 'Putting everything in its place.',
+    },
+    database: {
+      doing: 'Preparing the database',
+      message: 'Making room for everything you’ll tell them.',
+    },
+    start: {
+      doing: 'Starting Kipster Backend',
+      message: 'Almost there. Waking up your backend.',
+    },
+  } as Record<string, { doing: string; message?: string }>,
 }

@@ -50,7 +50,7 @@ export async function installFfmpeg(root, asset) {
   const directory = join(root, 'ffmpeg'), binary = join(directory, 'ffmpeg')
   await privateDirectory(directory)
   if ((await exists(binary)) && matches(await digest(binary), asset.binary)) return binary
-  const archive = join(directory, `${randomUUID()}.tar.xz`), staging = join(directory, `staging-${randomUUID()}`)
+  const archive = join(directory, 'ffmpeg.tar.xz'), staging = join(directory, `staging-${randomUUID()}`)
   try {
     await downloadVerified(asset.url, archive, asset)
     const unpack = (args, options) => run('tar', args, options).catch(() => {

@@ -232,6 +232,9 @@ export type InterfaceChoices = {
   desktopNotifications: boolean | null
   /** Which threads every chat's feed shows. */
   threadFilter: string | null
+  /** How every document looks; null also when the connected Core does not keep them. */
+  documentTextSize: string | null
+  documentWidth: string | null
 } & Record<(typeof notificationChoices)[number], boolean | null>
 export function parseInterfaceChoices(value: unknown): InterfaceChoices {
   check(
@@ -244,7 +247,10 @@ export function parseInterfaceChoices(value: unknown): InterfaceChoices {
       notificationChoices.every(
         (name) => value[name] === null || typeof value[name] === 'boolean',
       ) &&
-      (value.threadFilter === null || typeof value.threadFilter === 'string'),
+      (value.threadFilter === null || typeof value.threadFilter === 'string') &&
+      [value.documentTextSize, value.documentWidth].every(
+        (choice) => choice == null || typeof choice === 'string',
+      ),
   )
   return {
     revision: value.revision,
@@ -252,6 +258,8 @@ export function parseInterfaceChoices(value: unknown): InterfaceChoices {
     theme: value.theme,
     desktopNotifications: value.desktopNotifications,
     threadFilter: value.threadFilter,
+    documentTextSize: value.documentTextSize ?? null,
+    documentWidth: value.documentWidth ?? null,
     ...Object.fromEntries(
       notificationChoices.map((name) => [name, value[name]]),
     ),

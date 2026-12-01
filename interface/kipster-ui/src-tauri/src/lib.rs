@@ -144,6 +144,9 @@ pub fn run() {
             links::open_external,
             setup::setup_prepare,
             setup::setup_step,
+            setup::setup_access,
+            setup::setup_access_request,
+            setup::setup_access_close,
             setup::setup_terminal,
         ])
         .build(context)

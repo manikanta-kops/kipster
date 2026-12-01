@@ -71,7 +71,7 @@ export function ThreadPane({
       data-file-drop
       aria-label={`Thread: ${thread.title}`}
     >
-      <header className="pane-header">
+      <header className="pane-header" data-window-drag>
         <div className="pane-title">
           <p className="thread-eyebrow">
             {expanded ? `${agent.name} / Thread` : 'Thread'}

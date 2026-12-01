@@ -6,12 +6,14 @@ import { join } from 'node:path'
 import { exists, json, privateDirectory, save } from './files.mjs'
 import { run } from './process.mjs'
 import { install } from './installer.mjs'
-import { permissions } from './cli.mjs'
 import { Database } from './database.mjs'
 import { templates } from './services.mjs'
+import { onProgress } from './progress.mjs'
+import { embeddingRuntime, serverAsset } from './embedding.mjs'
+import { transcriptionRuntime } from './transcription.mjs'
 
 /** First-run setup for one Mac. Each step reports whether it is ready, and `fix` makes it ready when it can. */
-export const steps = ['ai', 'brew', 'database', 'backend', 'disk']
+export const steps = ['ai', 'brew', 'database', 'backend']
 export const brewInstall = '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"'
 const brew = '/opt/homebrew/bin/brew'
 const pgBin = '/opt/homebrew/opt/postgresql@18/bin'
@@ -128,23 +130,25 @@ export async function check(step, { files = paths(), env } = {}) {
     if (!await exists(join(files.home, 'current'))) return { ok: false, detail: 'Kipster Backend is not installed' }
     return await coreHealthy() ? { ok: true, detail: 'Kipster Backend is running', url: `http://127.0.0.1:${corePort}` } : { ok: false, detail: 'Kipster Backend is installed but not responding' }
   }
-  if (step === 'disk') return { ok: false, detail: 'Turn on Kipster Backend in Full Disk Access', needs: 'person' }
   throw new Error(`Unknown setup step: ${step}`)
 }
 
-async function fixDatabase(files, env) {
+async function fixDatabase(files, env, report) {
   const missing = []
   if (!await exists(join(pgBin, 'psql'))) missing.push('postgresql@18')
   if (!await exists('/opt/homebrew/opt/pgvector')) missing.push('pgvector')
+  if (missing.length) report({ stage: 'postgres-install' })
   if (missing.length) await run(brew, ['install', ...missing], { env: { ...env, HOMEBREW_NO_AUTO_UPDATE: '1' }, timeout: 20 * 60000, label: 'Homebrew install', sanitizeStderr: text => text.split('\n').slice(-4).join(' ') })
   let server = await postgres(env)
   if (!server) {
+    report({ stage: 'postgres-start' })
     const port = await choosePort(env)
     // restart also starts a service that Homebrew thinks is running but failed to bind.
     await run(brew, ['services', 'restart', 'postgresql@18'], { env, timeout: 120000, label: 'Starting PostgreSQL', sanitizeStderr: text => text })
     for (let i = 0; i < 30 && !(server = await postgres(env)); i++) await new Promise(resolve => setTimeout(resolve, 1000))
     if (!server) throw new Error(`PostgreSQL 18 did not start on port ${port}. See /opt/homebrew/var/log/postgresql@18.log.`)
   }
+  report({ stage: 'database-create' })
   if (await databaseReady(files, env)) await createDatabase(files, server, env)
 }
 /** Creates Kipster's own logins and database in `server` and saves how to reach them. */
@@ -165,7 +169,31 @@ export async function createDatabase(files, server, env) {
   })
 }
 
-async function fixBackend(files, env, options) {
+/** The model downloads of a backend install, in the order they happen. */
+export function downloads(platform = process.platform, arch = process.arch) {
+  const item = (stage, { url, size } = {}) => ({ stage, url, size })
+  return [
+    item('memory', serverAsset(embeddingRuntime, platform, arch) ?? undefined), item('memory', embeddingRuntime.model),
+    item('speech', transcriptionRuntime.model), item('speech', transcriptionRuntime.ffmpeg.platforms[`${platform}-${arch}`]),
+  ].filter(entry => entry.url)
+}
+// The stages after the downloads report no bytes, so each moves the last tenth of the bar forward.
+const installing = { downloading: ['install', 90], installing: ['install', 92], migrating: ['database', 96], restarting: ['start', 98], checking: ['start', 99] }
+/** Turns download and installer events into the backend step's stage, percent and bytes left. */
+export function backendProgress(report, plan = downloads()) {
+  const all = plan.reduce((sum, item) => sum + item.size, 0)
+  return {
+    onDownload({ url, done, total, state }) {
+      const at = plan.findIndex(item => item.url === url)
+      if (at < 0) return
+      const before = plan.slice(0, at).reduce((sum, item) => sum + item.size, 0), left = all - before - done
+      report({ stage: plan[at].stage, percent: Math.floor((all - left) / all * 90), done, total, left, ...(state ? { state } : {}) })
+    },
+    onStep(step) { if (installing[step]) report({ stage: installing[step][0], percent: installing[step][1] }) },
+  }
+}
+
+async function fixBackend(files, env, options, report) {
   const database = await json(join(files.setup, 'database.json'))
   const ready = (await providers(env)).filter(p => p.signedIn).map(p => p.id).sort((a, b) => a === 'codex-cli' ? -1 : b === 'codex-cli' ? 1 : 0)
   if (!ready.length) throw new Error('Sign in to Claude or Codex first.')
@@ -177,14 +205,16 @@ async function fixBackend(files, env, options) {
     environment: { PATH: env.PATH },
   })
   await save(maintenance, { databaseUrl: database.maintenanceUrl })
-  return install({ home: files.home, config: input, maintenanceConfig: maintenance, channel: options.channel, catalog: options.catalog, pgBin })
+  const { onDownload, onStep } = backendProgress(report)
+  onProgress(onDownload)
+  try { return await install({ home: files.home, config: input, maintenanceConfig: maintenance, channel: options.channel, catalog: options.catalog, pgBin }, { onStep }) }
+  finally { onProgress(null) }
 }
 
 /** Makes one step ready. Steps that need the person throw with a plain reason. */
-export async function fix(step, { files = paths(), env, channel, catalog } = {}) {
-  if (step === 'database') await fixDatabase(files, env)
-  else if (step === 'backend') await fixBackend(files, env, { channel, catalog })
-  else if (step === 'disk') await permissions(files.home)
+export async function fix(step, { files = paths(), env, channel, catalog, report = () => {} } = {}) {
+  if (step === 'database') await fixDatabase(files, env, report)
+  else if (step === 'backend') await fixBackend(files, env, { channel, catalog }, report)
   else if (step === 'restart') await run('/bin/launchctl', ['kickstart', '-k', `gui/${process.getuid()}/${templates(files.home, {})[0].label}`], { env, timeout: 60000, label: 'Restarting Kipster Backend' })
   else throw new Error(`This step needs you: ${step}.`)
   if (step === 'restart') {
@@ -194,7 +224,7 @@ export async function fix(step, { files = paths(), env, channel, catalog } = {})
   return check(step, { files, env })
 }
 
-/** Runs one setup action and prints one JSON line for the app. */
+/** Runs one setup action. `options.report` receives its progress. */
 export async function setup(action, step, options = {}) {
   const files = paths(options.root)
   await privateDirectory(files.root)
@@ -202,7 +232,7 @@ export async function setup(action, step, options = {}) {
   const env = { ...process.env, PATH: withTools(`${process.execPath.replace(/\/node$/, '')}:${await loginPath()}`) }
   process.env.PATH = env.PATH
   try {
-    const result = action === 'check' ? await check(step, { files, env }) : await fix(step, { files, env, channel: options.channel, catalog: options.catalog })
+    const result = action === 'check' ? await check(step, { files, env }) : await fix(step, { files, env, channel: options.channel, catalog: options.catalog, report: options.report })
     return { step, ...result }
   } catch (error) {
     return { step, ok: false, error: error instanceof Error ? error.message : String(error) }

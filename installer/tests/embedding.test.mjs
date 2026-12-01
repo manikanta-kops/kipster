@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { downloadVerified, embeddingRuntime, installEmbeddingRuntime, serverAsset, withEmbedding } from '../src/embedding.mjs'
 import { install } from '../src/installer.mjs'
 import { json } from '../src/files.mjs'
+import { onProgress } from '../src/progress.mjs'
 import { run } from '../src/process.mjs'
 import { catalogs, configuration, database, directory, hooks, noDatabase } from './support.mjs'
 
@@ -171,4 +172,51 @@ test('first install adds the verified runtime to host.json once the package is r
     assert.deepEqual(host.embedding, { module: join(home, 'current/node_modules/@kipster/embedding-llama-cpp/dist/index.js'), options: {}, server: { binary: join(home, 'embedding/llama.cpp/b0/llama-server'), model: join(home, 'embedding/models/fixture-Q8_0.gguf'), modelSha256: manifest.model.sha256, modelName: 'fixture-Q8_0', port: 43180 } })
     assert.deepEqual((await json(join(home, 'current/release.json'))).packages.map(item => item.package).sort(), ['@kipster/codex-cli', '@kipster/core', '@kipster/embedding-llama-cpp'])
   }
+})
+
+test('a download continues after a lost or silent connection, and in a later call', async t => {
+  const home = await directory(t), bytes = Buffer.from('0123456789'.repeat(1000)), ranges = []
+  let behaviour = 'drop', events = []
+  const server = createServer((request, response) => {
+    ranges.push(request.headers.range ?? null)
+    const from = Number(/bytes=(\d+)-/.exec(request.headers.range ?? '')?.[1] ?? 0)
+    response.writeHead(from ? 206 : 200, { 'Content-Length': bytes.length - from, ...(from ? { 'Content-Range': `bytes ${from}-${bytes.length - 1}/${bytes.length}` } : {}) })
+    if (behaviour === 'serve') return response.end(bytes.subarray(from))
+    const next = behaviour
+    response.write(bytes.subarray(from, from + 2000), () => { if (next === 'drop') setTimeout(() => response.destroy(), 20) })
+    behaviour = next === 'drop' ? 'stall' : 'serve'
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => { onProgress(null); server.closeAllConnections(); server.close() })
+  const url = `http://127.0.0.1:${server.address().port}/model`, expected = { size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }
+  const destination = join(home, 'model'), quick = { idle: 400, slow: 100, delay: 5, attempts: 2 }
+  onProgress(event => events.push(event))
+  await downloadVerified(url, destination, expected, quick)
+  assert.deepEqual(await readFile(destination), bytes)
+  assert.deepEqual(ranges, [null, 'bytes=2000-', 'bytes=4000-'])
+  assert.equal(events.filter(event => event.state === 'lost').length, 2)
+  assert.ok(events.some(event => event.state === 'slow'))
+  assert.deepEqual(events.at(-1), { url, done: bytes.length, total: bytes.length })
+
+  const later = join(home, 'later')
+  behaviour = 'drop'
+  await assert.rejects(downloadVerified(url, later, expected, { ...quick, attempts: 0 }), /Trying again continues it/)
+  behaviour = 'serve'; ranges.length = 0
+  await downloadVerified(url, later, expected, quick)
+  assert.deepEqual(ranges, ['bytes=2000-'])
+  assert.deepEqual(await readFile(later), bytes)
+
+  const damaged = join(home, 'damaged'), partial = `${damaged}.${expected.sha256.slice(0, 16)}.part`
+  await writeFile(partial, 'not the right beginning'); ranges.length = 0
+  await downloadVerified(url, damaged, expected, quick)
+  assert.deepEqual(ranges, ['bytes=23-', null], 'a damaged leftover is downloaded again from the start')
+  assert.deepEqual(await readFile(damaged), bytes)
+  assert.deepEqual((await readdir(home)).sort(), ['damaged', 'later', 'model'])
+})
+test('a redirect may not leave HTTPS or loopback', async t => {
+  const home = await directory(t)
+  const server = createServer((request, response) => response.writeHead(302, { Location: 'http://example.com/model' }).end())
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => server.close())
+  await assert.rejects(downloadVerified(`http://127.0.0.1:${server.address().port}/model`, join(home, 'model'), { size: 1, sha256: '0'.repeat(64) }), /require HTTPS/)
 })

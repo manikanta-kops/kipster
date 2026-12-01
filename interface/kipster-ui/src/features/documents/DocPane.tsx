@@ -64,6 +64,7 @@ import {
   type ShownComment,
 } from './DocMenus'
 import { SubmitDock } from './SubmitDock'
+import { DocViewMenu, useDocView } from './DocView'
 import {
   localFiles,
   useDocumentGone,
@@ -96,6 +97,7 @@ type Popover =
     }
   | { kind: 'block'; anchor: Element; id: string }
   | { kind: 'revisions'; anchor: Element }
+  | { kind: 'view'; anchor: Element }
 type Focus = { blockId: string; field: string; at: 'start' | 'end' | number }
 
 const textual = new Set(['paragraph', 'heading', 'quote', 'callout'])
@@ -172,6 +174,7 @@ export function DocPane({
   const [viewing, setViewing] = useState<Revision | null>(null)
   const [showChanges, setShowChanges] = useState(true)
   const [popover, setPopover] = useState<Popover | null>(null)
+  const docView = useDocView()
   const [zoom, setZoom] = useState('')
   const [notice, setNotice] = useState('')
   const [saveState, setSaveState] = useState<'' | 'saving' | 'saved' | 'error'>(
@@ -940,7 +943,8 @@ export function DocPane({
   }
 
   const revision = viewing ?? detail?.current
-  const changes = revision?.changes
+  // Everything in the first revision is new, so nothing is marked.
+  const changes = revision && revision.number > 1 ? revision.changes : undefined
   const hasChanges =
     !!changes && changes.added.length + changes.updated.length > 0
   const baseJson = new Map(
@@ -972,7 +976,7 @@ export function DocPane({
       className="thread-pane doc-pane"
       aria-label={`Rich doc: ${detail?.current.title ?? summary?.title ?? ''}`}
     >
-      <header className="pane-header">
+      <header className="pane-header" data-window-drag>
         <span className="doc-mini" aria-hidden="true">
           <Icon name="doc" size={18} />
         </span>
@@ -996,6 +1000,23 @@ export function DocPane({
               onClick={() => onThread(detail.document.threadId)}
             >
               <Icon name="chat" />
+            </button>
+          )}
+          {detail && !gone && (
+            <button
+              className="icon-button doc-view-button"
+              aria-label="Text size and page width"
+              aria-haspopup="dialog"
+              aria-expanded={popover?.kind === 'view'}
+              onClick={(event) =>
+                setPopover(
+                  popover?.kind === 'view'
+                    ? null
+                    : { kind: 'view', anchor: event.currentTarget },
+                )
+              }
+            >
+              Aa
             </button>
           )}
           <button
@@ -1041,7 +1062,7 @@ export function DocPane({
         </div>
       ) : (
         <div
-          className={`doc ${editable ? '' : 'read-only'} ${locked ? 'locked' : ''} ${showChanges ? '' : 'hide-changes'}`}
+          className={`doc text-${docView.size} width-${docView.width} ${editable ? '' : 'read-only'} ${locked ? 'locked' : ''} ${showChanges ? '' : 'hide-changes'}`}
         >
           {locked ? (
             <div className="doc-banner revising" aria-live="polite">
@@ -1338,6 +1359,14 @@ export function DocPane({
             </button>
           ))}
         </MenuList>
+      )}
+      {popover?.kind === 'view' && (
+        <DocViewMenu
+          anchor={popover.anchor}
+          view={docView}
+          expanded={expanded}
+          onClose={() => setPopover(null)}
+        />
       )}
       {popover?.kind === 'revisions' && detail && (
         <RevisionMenu

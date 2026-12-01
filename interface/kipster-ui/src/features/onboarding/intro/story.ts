@@ -141,19 +141,19 @@ const PICTO_FOR: Record<string, string> = {
   charge: 'check',
 }
 
-// Slide lengths on autoplay (ms). A slide advances 1.5 s after its example finishes, and never before its length.
+// Slide lengths on autoplay (ms). A slide advances 1 s after its example finishes, and never before its length.
 const DUR: Record<Beat['id'], number> = {
-  hello: 8500,
-  admin: 8200,
-  talk: 6000,
-  brief: 5800,
-  shape: 9000,
-  tools: 6000,
-  away: 6400,
-  charge: 6000,
-  end: 3200,
+  hello: 5000,
+  admin: 6500,
+  talk: 4800,
+  brief: 4800,
+  shape: 7000,
+  tools: 4800,
+  away: 4800,
+  charge: 4800,
+  end: 2800,
 }
-const TAIL: Partial<Record<Beat['id'], number>> = { hello: 1400 }
+const TAIL: Partial<Record<Beat['id'], number>> = { hello: 1500 }
 
 // ---------- Icons ----------
 const P = {
@@ -406,7 +406,7 @@ export function playIntro(stage: HTMLElement, onDone: () => void) {
     const mine = beatId
     void go(async () => {
       await Promise.all([
-        BEATS[b.id](b).then(() => bsleep(TAIL[b.id] ?? 1500)),
+        BEATS[b.id](b).then(() => bsleep(TAIL[b.id] ?? 1000)),
         bsleep(DUR[b.id]),
       ])
       if (mine === beatId && inStory) enterBeat(i + 1)
@@ -425,9 +425,9 @@ export function playIntro(stage: HTMLElement, onDone: () => void) {
     s.classList.add('out')
     root.dataset.host = 'dock'
     root.classList.remove('i-opening')
-    host.show(kipHead, { ox: 1, oy: 1, stagger: 0, dur: 300 })
+    host.show(kipHead, { ox: 1, oy: 1, stagger: 0, dur: 180 })
     void go(async () => {
-      await sleep(500)
+      await sleep(220)
       onDone()
     })
   }
@@ -442,15 +442,15 @@ export function playIntro(stage: HTMLElement, onDone: () => void) {
     $('.i-open').classList.remove('i-t1', 'i-t2')
   }
 
-  async function setHead(b: Beat, delay = 300) {
+  async function setHead(b: Beat, delay = 150) {
     const h = $('.i-head')
     h.classList.remove('on')
     picto.show(PICTO[PICTO_FOR[b.id] || 'blank'], {
       ox: 0,
       oy: 0,
       origin: [0, 0],
-      stagger: 32,
-      dur: 280,
+      stagger: 18,
+      dur: 180,
     })
     await bsleep(delay)
     $('h2', h).textContent = b.title
@@ -458,10 +458,10 @@ export function playIntro(stage: HTMLElement, onDone: () => void) {
     h.classList.add('on')
   }
   const clearHead = () => $('.i-head').classList.remove('on')
-  // The line finishes fading in about 0.65 s after the headline; the example waits 0.8 s more.
-  const afterLine = () => bsleep(1450)
+  // The line finishes fading in about 0.4 s after the headline; the example waits 0.3 s more.
+  const afterLine = () => bsleep(700)
 
-  function enter(node: HTMLElement, { y = 8, delay = 0, dur = 420 } = {}) {
+  function enter(node: HTMLElement, { y = 8, delay = 0, dur = 260 } = {}) {
     const from = reduce
       ? { opacity: 0 }
       : { opacity: 0, transform: `translateY(${y}px)` }
@@ -482,11 +482,11 @@ export function playIntro(stage: HTMLElement, onDone: () => void) {
       if (old.classList.contains('leaving')) continue
       old.classList.add('leaving')
       old.animate([{ opacity: 1 }, { opacity: 0 }], {
-        duration: 240,
+        duration: 160,
         easing: EASE,
         fill: 'forwards',
       })
-      window.setTimeout(() => old.remove(), 250)
+      window.setTimeout(() => old.remove(), 170)
     }
   }
   function showCard(kind: string, html: string, { fade = true } = {}) {
@@ -495,7 +495,7 @@ export function playIntro(stage: HTMLElement, onDone: () => void) {
       `<div class="i-x i-x-${kind}" data-kind="${kind}">${html}</div>`,
     )
     demoBox().appendChild(c)
-    if (fade) enter(c, { y: 8, dur: 460 })
+    if (fade) enter(c, { y: 8, dur: 260 })
     return c
   }
   const show = (node: Element | undefined | null) => node?.classList.add('on')
@@ -513,7 +513,7 @@ export function playIntro(stage: HTMLElement, onDone: () => void) {
     card.appendChild(p)
     p.style.transform = `translate(${card.offsetWidth - 70}px, ${card.offsetHeight - 30}px)`
     p.animate([{ opacity: 0 }, { opacity: 1 }], {
-      duration: 300,
+      duration: 200,
       fill: 'backwards',
     })
     return p
@@ -524,7 +524,7 @@ export function playIntro(stage: HTMLElement, onDone: () => void) {
     target: Element,
     {
       at = 'center',
-      ms = 600,
+      ms = 400,
     }: { at?: 'start' | 'end' | 'center'; ms?: number } = {},
   ) {
     const cr = card.getBoundingClientRect()
@@ -545,15 +545,15 @@ export function playIntro(stage: HTMLElement, onDone: () => void) {
       easing: 'cubic-bezier(0.45, 0, 0.2, 1)',
     })
     p.style.transform = to
-    return bsleep(ms + 40)
+    return bsleep(ms + 30)
   }
   async function press(node: HTMLElement) {
     if (!reduce)
       node.animate([{ scale: 1 }, { scale: 0.95 }, { scale: 1 }], {
-        duration: 220,
+        duration: 160,
         easing: EASE,
       })
-    await bsleep(180)
+    await bsleep(140)
   }
 
   function docCard() {
@@ -584,18 +584,18 @@ export function playIntro(stage: HTMLElement, onDone: () => void) {
       $('h2', head).textContent = b.title
       $('.i-tag', head).textContent = b.line
       $('.i-sub').textContent = helloSub
-      host.show(['.'], { stagger: 0, dur: 300 })
-      await bsleep(600)
-      host.show(combOnly, { ox: 1, oy: 1, stagger: 0, dur: 520 })
+      host.show(['.'], { stagger: 0, dur: 200 })
+      await bsleep(250)
+      host.show(combOnly, { ox: 1, oy: 1, stagger: 0, dur: 300 })
+      await bsleep(450)
+      showHead({ stagger: 75, dur: 280 })
       await bsleep(900)
-      showHead({ stagger: 110, dur: 420 })
-      await bsleep(2000)
       head.classList.add('i-t1')
-      await bsleep(1300)
+      await bsleep(600)
       head.classList.add('i-t2')
-      await bsleep(1300)
+      await bsleep(600)
       $('.i-sub').classList.add('on')
-      await bsleep(900)
+      await bsleep(500)
       blink()
     },
 
@@ -639,15 +639,15 @@ export function playIntro(stage: HTMLElement, onDone: () => void) {
       const pairs = $$('.i-pair', c)
       for (const [i, pair] of pairs.entries()) {
         if (i > 0) dim(pairs[i - 1])
-        await bsleep(i === 0 ? 350 : 400)
+        await bsleep(i === 0 ? 300 : 350)
         show($('.i-ask', pair))
-        await bsleep(600)
+        await bsleep(500)
         show($('.i-reply', pair))
         if (i === 0) {
-          await bsleep(300)
+          await bsleep(250)
           card.classList.remove('light')
-          await bsleep(600)
-        } else await bsleep(600)
+          await bsleep(500)
+        } else await bsleep(550)
       }
     },
 
@@ -717,16 +717,16 @@ export function playIntro(stage: HTMLElement, onDone: () => void) {
       const line = $('.i-days li[data-d="1"] .i-dtext', c)
       const st = $('.i-doc-st', c)
       const p = pointerIn(card)
-      await pointerTo(p, card, line, { at: 'start', ms: 650 })
+      await pointerTo(p, card, line, { at: 'start', ms: 420 })
       line.classList.add('tint')
-      await pointerTo(p, card, line, { at: 'end', ms: 700 })
+      await pointerTo(p, card, line, { at: 'end', ms: 450 })
       await bsleep(200)
       show($('.i-cmt', c))
       st.textContent = '0 of 2 answered · 1 comment'
       await bsleep(900)
       for (const [qi, q] of brief.questions.entries()) {
         const chip = $(`.i-q[data-q="${qi}"] .i-chip[data-o="${q.pick}"]`, c)
-        await pointerTo(p, card, chip, { ms: 550 })
+        await pointerTo(p, card, chip, { ms: 400 })
         await press(chip)
         chip.classList.add('on')
         st.textContent = `${qi + 1} of 2 answered · 1 comment`
@@ -734,12 +734,12 @@ export function playIntro(stage: HTMLElement, onDone: () => void) {
       }
       const submit = $('.i-submit', c)
       submit.classList.add('ready')
-      await pointerTo(p, card, submit, { ms: 550 })
+      await pointerTo(p, card, submit, { ms: 400 })
       await press(submit)
       submit.classList.add('sent')
       await bsleep(250)
       p.animate([{ opacity: 1 }, { opacity: 0 }], {
-        duration: 300,
+        duration: 200,
         fill: 'forwards',
       })
       blink()
@@ -853,20 +853,20 @@ export function playIntro(stage: HTMLElement, onDone: () => void) {
         )
       endLed.show(['.'], { stagger: 0, dur: 150 })
       await setHead(b)
-      await bsleep(300)
+      await bsleep(150)
       endLed.show(kipStanding, {
         ox: 1,
         oy: 1,
         origin: [9, 0],
-        stagger: 55,
-        dur: 340,
+        stagger: 40,
+        dur: 280,
       })
-      await bsleep(1300)
+      await bsleep(1000)
     },
   }
 
   void go(async () => {
-    await sleep(300)
+    await sleep(150)
     if (!finished) startStory()
   })
 

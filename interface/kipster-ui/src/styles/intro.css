@@ -50,9 +50,9 @@
   transform-origin: 50% 0;
   transform: translate(-50%, -50%);
   transition:
-    top 0.9s var(--ease),
-    transform 0.9s var(--ease),
-    opacity 0.5s;
+    top 0.45s var(--ease),
+    transform 0.45s var(--ease),
+    opacity 0.2s;
 }
 .ob-intro[data-host='dock'] .i-host {
   top: 36px;
@@ -67,7 +67,7 @@
   position: absolute;
   inset: 0;
   opacity: 0;
-  transition: opacity 0.5s var(--ease);
+  transition: opacity 0.2s var(--ease);
 }
 .ob-intro .i-story.on {
   opacity: 1;
@@ -87,7 +87,7 @@
 .ob-intro .i-picto {
   display: block;
   margin: 0 auto 14px;
-  transition: opacity 0.4s var(--ease);
+  transition: opacity 0.2s var(--ease);
 }
 .ob-intro .i-story[data-layout='title'] .i-picto {
   opacity: 0;
@@ -96,8 +96,8 @@
 .ob-intro .i-head p {
   opacity: 0;
   transition:
-    opacity 0.35s var(--ease),
-    transform 0.45s var(--ease);
+    opacity 0.24s var(--ease),
+    transform 0.26s var(--ease);
   transform: translateY(4px);
 }
 .ob-intro .i-head.on h2,
@@ -106,7 +106,7 @@
   transform: none;
 }
 .ob-intro .i-head.on p {
-  transition-delay: 0.3s;
+  transition-delay: 0.15s;
 }
 .ob-intro .i-head h2 {
   margin: 0;
@@ -133,7 +133,7 @@
   place-items: center;
   transform: translateX(-50%) scale(var(--fs, 1));
   transform-origin: 50% 0;
-  transition: opacity 0.4s var(--ease);
+  transition: opacity 0.2s var(--ease);
 }
 .ob-intro .i-demo > .i-x {
   grid-area: 1 / 1;
@@ -155,8 +155,8 @@
   opacity: 0;
   transform: translateY(6px);
   transition:
-    opacity 0.9s var(--ease),
-    transform 1s var(--ease);
+    opacity 0.45s var(--ease),
+    transform 0.5s var(--ease);
 }
 .ob-intro .i-open h2 {
   margin: 0;
@@ -195,7 +195,7 @@
   top: calc(196px + (100% - 292px) * 0.46);
   transform: translate(-50%, -50%);
   opacity: 0;
-  transition: opacity 0.4s var(--ease);
+  transition: opacity 0.2s var(--ease);
   pointer-events: none;
 }
 .ob-intro .i-end.on {
@@ -236,8 +236,11 @@
   font-weight: 600;
   color: var(--ink);
   transition:
-    background-color 0.2s,
-    opacity 0.2s;
+    background-color 0.1s,
+    opacity 0.1s;
+}
+.ob-intro .i-cbtn:active:not(:disabled) {
+  opacity: 0.7;
 }
 .ob-intro .i-cbtn:hover {
   background: rgba(255, 255, 255, 0.08);
@@ -391,8 +394,8 @@
   opacity: 0;
   transform: translateY(6px);
   transition:
-    opacity 0.45s var(--ease),
-    transform 0.5s var(--ease);
+    opacity 0.24s var(--ease),
+    transform 0.26s var(--ease);
 }
 .ob-intro .i-rv.on {
   opacity: 1;
@@ -401,7 +404,7 @@
 .ob-intro .i-x .i-rv.on.dim,
 .ob-intro .i-x .dim {
   opacity: 0.45;
-  transition: opacity 0.5s var(--ease);
+  transition: opacity 0.26s var(--ease);
 }
 .ob-intro .i-instant,
 .ob-intro .i-instant * {
@@ -444,8 +447,8 @@
   gap: 14px;
   color: var(--c-ink);
   transition:
-    background-color 0.8s var(--ease),
-    color 0.8s var(--ease);
+    background-color 0.4s var(--ease),
+    color 0.4s var(--ease);
 }
 .ob-intro .i-chat.light {
   --c-bg: #f2f2f4;
@@ -465,9 +468,9 @@
   border-radius: 18px;
   background: var(--c-fill);
   transition:
-    background-color 0.8s var(--ease),
-    opacity 0.45s var(--ease),
-    transform 0.5s var(--ease);
+    background-color 0.4s var(--ease),
+    opacity 0.24s var(--ease),
+    transform 0.26s var(--ease);
 }
 .ob-intro .i-reply {
   display: grid;
@@ -573,7 +576,7 @@
   );
   background-repeat: no-repeat;
   background-size: 0% 100%;
-  transition: background-size 0.7s cubic-bezier(0.45, 0, 0.2, 1);
+  transition: background-size 0.45s cubic-bezier(0.45, 0, 0.2, 1);
 }
 .ob-intro .i-dtext.tint {
   background-size: 100% 100%;
@@ -628,8 +631,8 @@
   background: var(--c-fill);
   color: var(--c-ink);
   transition:
-    background-color 0.3s,
-    color 0.3s;
+    background-color 0.2s,
+    color 0.2s;
 }
 .ob-intro .i-chip.on {
   background: #f5f5f7;
@@ -655,8 +658,8 @@
   background: var(--c-fill);
   color: var(--c-muted);
   transition:
-    background-color 0.3s,
-    color 0.3s;
+    background-color 0.2s,
+    color 0.2s;
 }
 .ob-intro .i-submit > span {
   grid-area: 1 / 1;
@@ -664,7 +667,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  transition: opacity 0.3s var(--ease);
+  transition: opacity 0.2s var(--ease);
 }
 .ob-intro .i-submit .b {
   opacity: 0;
@@ -723,7 +726,7 @@
   height: 7px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.22);
-  transition: background-color 0.3s;
+  transition: background-color 0.2s;
 }
 .ob-intro .i-tile-st.busy i {
   background: rgba(255, 255, 255, 0.6);
@@ -834,7 +837,7 @@
 }
 .ob-intro .i-ap-act > * {
   grid-area: 1 / 1;
-  transition: opacity 0.35s var(--ease);
+  transition: opacity 0.24s var(--ease);
 }
 .ob-intro .i-ap-btns {
   display: flex;

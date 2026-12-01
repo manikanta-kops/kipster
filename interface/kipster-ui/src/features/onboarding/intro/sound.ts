@@ -6,7 +6,7 @@ interface Graph {
   verb: ConvolverNode
 }
 
-function impulse(ctx: AudioContext, seconds = 3.2, decay = 2.6) {
+function impulse(ctx: AudioContext, seconds = 2, decay = 2.6) {
   const length = Math.floor(ctx.sampleRate * seconds)
   const buffer = ctx.createBuffer(2, length, ctx.sampleRate)
   for (let ch = 0; ch < 2; ch++) {
@@ -138,32 +138,32 @@ export function playBootSound(): () => void {
     const g = graph(ctx)
     tone(g, {
       freq: 55,
-      attack: 1.3,
-      hold: 0.3,
-      release: 2.2,
+      attack: 0.6,
+      hold: 0.2,
+      release: 1.4,
       gain: 0.1,
       send: 0.1,
     })
     tone(g, {
       freq: 110,
-      attack: 1.4,
-      hold: 0.4,
-      release: 2.2,
+      attack: 0.65,
+      hold: 0.2,
+      release: 1.4,
       gain: 0.2,
       send: 0.3,
     })
     tone(g, {
       freq: 164.8,
-      attack: 1.6,
-      hold: 0.3,
-      release: 2.2,
+      attack: 0.75,
+      hold: 0.2,
+      release: 1.4,
       gain: 0.11,
       send: 0.4,
       detune: 4,
     })
     noise(g, {
-      attack: 1.5,
-      release: 1.6,
+      attack: 0.7,
+      release: 1,
       gain: 0.02,
       freq: 500,
       to: 3200,
@@ -172,9 +172,9 @@ export function playBootSound(): () => void {
     ;[880, 1318.5, 1760, 2217.5].forEach((freq, i) =>
       tone(g, {
         freq,
-        start: 1.55 + i * 0.07,
-        attack: 0.09,
-        release: 2.4,
+        start: 0.72 + i * 0.05,
+        attack: 0.07,
+        release: 1.6,
         gain: 0.032,
         detune: i % 2 ? 7 : -7,
         send: 0.95,
@@ -183,9 +183,9 @@ export function playBootSound(): () => void {
     )
     tone(g, {
       freq: 2637,
-      start: 1.8,
-      attack: 0.2,
-      release: 2,
+      start: 0.9,
+      attack: 0.12,
+      release: 1.4,
       gain: 0.012,
       send: 1,
       pan: 0.1,
@@ -197,6 +197,6 @@ export function playBootSound(): () => void {
     const c = ctx
     ctx = null
     // Let the sound ring out before closing the context.
-    if (c) window.setTimeout(() => void c.close().catch(() => {}), 6000)
+    if (c) window.setTimeout(() => void c.close().catch(() => {}), 4000)
   }
 }

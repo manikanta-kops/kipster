@@ -23,9 +23,25 @@ async function scriptSetup(
     Object.assign(window, {
       setupCalls: calls,
       kipsterSetup: {
-        prepare: async () => {
-          calls.push('prepare')
-          return { version: '1', check: "'node' 'cli' setup check STEP" }
+        prepare: async (part: string) => {
+          calls.push(`prepare ${part}`)
+          return part === 'node' ? null : "'node' 'cli' setup check STEP"
+        },
+        onProgress: (listener: unknown) => {
+          Object.assign(window, { sendProgress: listener })
+          return () => {}
+        },
+        access: {
+          granted: async () => false,
+          request: async (hint: string) => {
+            calls.push(`access ${hint}`)
+            return new Promise((resolve) =>
+              Object.assign(window, { answerAccess: resolve }),
+            )
+          },
+          close: async () => {
+            calls.push('access close')
+          },
         },
         run: async (action: string, step: string) => {
           calls.push(`${action} ${step}`)
@@ -103,12 +119,25 @@ test('installing on this Mac checks each step, hands failures to Claude and save
 
   await expect(page.getByText('Kipster Backend is running')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled()
-  await page.getByRole('button', { name: 'Skip', exact: true }).click()
-  await page.getByRole('button', { name: 'Skip for now' }).click()
+  await page.getByRole('button', { name: 'Turn it on' }).click()
+  await expect(
+    page.getByText('Drag Kipster Backend into the list above'),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Not now' }).click()
+  await page.evaluate(() =>
+    (window as unknown as { answerAccess: (on: boolean) => void }).answerAccess(
+      false,
+    ),
+  )
+  await page
+    .getByRole('alertdialog', { name: 'No problem' })
+    .getByRole('button', { name: 'Continue' })
+    .click()
   await expect(page.getByText('Kipster is installed.')).toBeVisible()
 
   expect(await calls(page)).toEqual([
-    'prepare',
+    'prepare node',
+    'prepare installer',
     'check ai',
     'terminal claude-login',
     'check ai',
@@ -120,6 +149,8 @@ test('installing on this Mac checks each step, hands failures to Claude and save
     'check database',
     'fix database',
     'check backend',
+    'access Drag Kipster Backend into the list above, then turn it on.',
+    'access close',
   ])
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect
@@ -213,4 +244,81 @@ test('Claude Code and Codex can both be installed when neither is there', async 
     'terminal claude-install',
     'terminal codex-install',
   ])
+})
+
+test('the backend step shows its progress and Full Disk Access finishes setup once it is on', async ({
+  page,
+}) => {
+  await scriptSetup(page, {
+    'check backend': [
+      { ok: false, detail: 'Kipster Backend is not installed' },
+    ],
+    'fix backend': [{ ok: true, wait: true, url: localBackendURL }],
+  })
+  await page.addInitScript(() => {
+    const setup = (
+      window as unknown as {
+        kipsterSetup: { run(action: string, step: string): Promise<unknown> }
+      }
+    ).kipsterSetup
+    const run = setup.run
+    setup.run = async (action, step) => {
+      const result = await run(action, step)
+      if (`${action} ${step}` === 'fix backend')
+        await new Promise((resolve) =>
+          Object.assign(window, { finishBackend: resolve }),
+        )
+      return result
+    }
+  })
+  const send = (event: object) =>
+    page.evaluate(
+      (event) =>
+        (
+          window as unknown as { sendProgress: (event: object) => void }
+        ).sendProgress(event),
+      { step: 'backend', ...event },
+    )
+  await page.goto('/tests/desktop.html')
+  await page.getByRole('button', { name: /Skip intro/ }).click()
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.getByText('Getting ready')).toBeVisible()
+
+  const speech = { stage: 'speech', done: 100e6, total: 740e6 }
+  await send({ ...speech, percent: 30, left: 673e6 })
+  await expect(page.getByText('Good time for a coffee.')).toBeVisible()
+  await expect(page.getByText('100 of 740 MB')).toBeVisible()
+  await page.waitForTimeout(2100)
+  await send({ ...speech, percent: 33, done: 140e6, left: 633e6 })
+  await expect(page.getByRole('progressbar')).toHaveAttribute(
+    'aria-valuenow',
+    '33',
+  )
+  await expect(page.getByText('less than a minute left')).toBeVisible()
+  await send({ ...speech, percent: 33, left: 633e6, state: 'slow' })
+  await expect(
+    page.getByText('Your internet is taking its time.'),
+  ).toBeVisible()
+  await send({ ...speech, percent: 33, left: 633e6, state: 'lost' })
+  await expect(page.getByText('We lost the connection.')).toBeVisible()
+  await expect(page.getByText(/minute left/)).toBeHidden()
+  await send({ stage: 'install', percent: 92 })
+  await expect(page.getByText('Putting everything in its place.')).toBeVisible()
+  await expect(page.getByText(/of 740 MB/)).toBeHidden()
+  await page.evaluate(() =>
+    (window as unknown as { finishBackend: () => void }).finishBackend(),
+  )
+  await expect(page.getByText('All set. Thanks for waiting.')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Turn it on' }).click()
+  await page.evaluate(() =>
+    (window as unknown as { answerAccess: (on: boolean) => void }).answerAccess(
+      true,
+    ),
+  )
+  await expect(
+    page.getByText('Done. Your kips can work on their own.'),
+  ).toBeVisible()
+  expect((await calls(page)).slice(-1)).toEqual(['fix restart'])
+  await expect(page.getByRole('button', { name: 'Continue' })).toBeEnabled()
 })
