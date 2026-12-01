@@ -2,8 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import {
+  existsSync,
   mkdtempSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -12,12 +14,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   appBuildArgs,
+  appBuildEnv,
   backendRequirement,
   copyAppArtifacts,
   notes,
   packages,
   plan,
   verifyBackendApp,
+  verifyDmgLayout,
   writeReleaseMetadata,
 } from '../release.mjs'
 
@@ -210,6 +214,38 @@ test('app builds explicitly target Apple Silicon, sign with a key, and stay unsi
     })
   }
 })
+
+test('app builds lay out the disk image window in CI', () => {
+  assert.deepEqual(appBuildEnv({ CI: 'true' }), {
+    CI: 'true',
+    TAURI_BUNDLER_DMG_IGNORE_CI: 'true',
+  })
+})
+
+for (const missing of [undefined, '.DS_Store', '.background/background.tiff']) {
+  test(`a disk image ${missing ? `without ${missing} fails the release` : 'with its window layout passes'}`, () => {
+    let volume
+    const commands = []
+    const exec = (_program, args) => {
+      commands.push(args[0])
+      if (args[0] === 'attach') {
+        volume = args.at(-1)
+        mkdirSync(join(volume, '.background'))
+        for (const file of ['.DS_Store', '.background/background.tiff']) {
+          if (file !== missing) writeFileSync(join(volume, file), '')
+        }
+      } else {
+        for (const name of readdirSync(volume))
+          rmSync(join(volume, name), { recursive: true })
+      }
+    }
+    const verify = () => verifyDmgLayout('/release/Kipster.dmg', exec)
+    if (missing) assert.throws(verify, /has no window layout/)
+    else verify()
+    assert.deepEqual(commands, ['attach', 'detach'])
+    assert.equal(existsSync(volume), false)
+  })
+}
 
 test('signed app metadata carries the archive signature, protocol and hashes for the DMG and signature file', (t) => {
   const bundle = directory(t),
