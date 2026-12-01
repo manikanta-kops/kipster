@@ -59,7 +59,7 @@ test('macOS CLI installs and updates locally built Core/adapter tarballs without
   assert.equal((await json(join(home, 'runtime.json'))).node, process.execPath)
   // bin/kipster runs through the Kipster app when this checkout has built it.
   const launcher = join(home, 'bin/kipster')
-  if (await lstat(join(repository, 'installer/launchers/macos/Kipster.app')).then(() => true, () => false)) assert.ok(await lstat(join(home, 'backend/Kipster.app/Contents/MacOS/Kipster')))
+  if (await lstat(join(repository, 'installer/launchers/macos/Kipster Backend.app')).then(() => true, () => false)) assert.ok(await lstat(join(home, 'backend/Kipster Backend.app/Contents/MacOS/Kipster')))
   const before = await (await fetch(`http://127.0.0.1:${config.listen.port}/v1/bootstrap`)).json()
   assert.equal(before.coreVersion, '0.0.0')
   assert.equal((await json(join(home, 'host.json'))).updates.managed, true)

@@ -624,7 +624,17 @@ export function createAdministration(options: Options = {}) {
     inAppBanners: null as boolean | null,
     dockBadge: null as boolean | null,
     threadFilter: null as string | null,
+    documentTextSize: null as string | null,
+    documentWidth: null as string | null,
   }
+  const choices = {
+    palette: ['glacier', 'alpenglow', 'pine', 'graphite', 'obsidian'],
+    theme: ['light', 'dark', 'system'],
+    threadFilter: ['all', 'you', 'kips', 'routines'],
+    documentTextSize: ['small', 'default', 'large'],
+    documentWidth: ['default', 'wide', 'full'],
+  }
+  const choiceNames = Object.keys(choices) as (keyof typeof choices)[]
   const switches = [
     'desktopNotifications',
     'notifyNeeds',
@@ -846,16 +856,13 @@ export function createAdministration(options: Options = {}) {
     if (path === '/v1/settings/interface' && method === 'PUT') {
       const body = object(await request.json())
       if (body.version !== 1) invalid()
-      keys(body, ['version', 'palette', 'theme', 'threadFilter', ...switches])
-      const palettes = ['glacier', 'alpenglow', 'pine', 'graphite', 'obsidian']
+      keys(body, ['version', ...choiceNames, ...switches])
       if (
-        body.palette !== undefined &&
-        !palettes.includes(body.palette as string)
-      )
-        invalid()
-      if (
-        body.theme !== undefined &&
-        !['light', 'dark', 'system'].includes(body.theme as string)
+        choiceNames.some(
+          (name) =>
+            body[name] !== undefined &&
+            !choices[name].includes(body[name] as string),
+        )
       )
         invalid()
       if (
@@ -865,26 +872,16 @@ export function createAdministration(options: Options = {}) {
       )
         invalid()
       if (
-        body.threadFilter !== undefined &&
-        !['all', 'you', 'kips', 'routines'].includes(
-          body.threadFilter as string,
-        )
-      )
-        invalid()
-      if (
-        body.palette === undefined &&
-        body.theme === undefined &&
-        body.threadFilter === undefined &&
-        switches.every((name) => body[name] === undefined)
+        [...choiceNames, ...switches].every((name) => body[name] === undefined)
       )
         invalid('Invalid interface preferences: no change given')
       const next = {
-        palette:
-          (body.palette as string | undefined) ?? interfaceChoices.palette,
-        theme: (body.theme as string | undefined) ?? interfaceChoices.theme,
-        threadFilter:
-          (body.threadFilter as string | undefined) ??
-          interfaceChoices.threadFilter,
+        ...Object.fromEntries(
+          choiceNames.map((name) => [
+            name,
+            (body[name] as string | undefined) ?? interfaceChoices[name],
+          ]),
+        ),
         ...Object.fromEntries(
           switches.map((name) => [
             name,
@@ -893,7 +890,7 @@ export function createAdministration(options: Options = {}) {
         ),
       }
       if (
-        (Object.keys(next) as (keyof typeof next)[]).some(
+        [...choiceNames, ...switches].some(
           (name) => next[name] !== interfaceChoices[name],
         )
       ) {

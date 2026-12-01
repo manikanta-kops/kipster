@@ -70,6 +70,74 @@ test('a shared doc opens from its thread card, expands and closes', async ({
   await expect(page.getByRole('region', { name: /^Thread:/ })).toBeVisible()
 })
 
+test('the text size and page width are remembered for every doc', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1800, height: 1000 })
+  await startDemo(page)
+  await openDoc(page)
+  const doc = pane(page)
+  const text = doc.locator('.doc-text').first()
+  const width = () => text.evaluate((node) => Math.round(node.clientWidth))
+  const view = doc.getByRole('button', { name: 'Text size and page width' })
+  const menu = page.getByRole('dialog', { name: 'Text and page' })
+  await expect(text).toHaveCSS('font-size', '16px')
+  await view.click()
+  await expect(menu.getByRole('radio', { name: 'Default' })).toBeChecked()
+  await expect(
+    menu.getByRole('radiogroup', { name: 'Page width' }),
+  ).toHaveCount(0)
+  await menu.getByText('Large', { exact: true }).click()
+  await expect(text).toHaveCSS('font-size', '18px')
+  await page.keyboard.press('Escape')
+  await doc.getByRole('button', { name: 'Expand doc' }).click()
+  await expect.poll(width).toBe(1200)
+  await view.click()
+  const widths = menu.getByRole('radiogroup', { name: 'Page width' })
+  await expect(widths.getByRole('radio', { name: 'Wide' })).toBeChecked()
+  await widths.getByText('Default', { exact: true }).click()
+  await expect.poll(width).toBe(760)
+  await widths.getByText('Full', { exact: true }).click()
+  await expect.poll(width).toBeGreaterThan(1200)
+  const full = await width()
+  await expect
+    .poll(async () => {
+      const response = await page.evaluate(async () => {
+        const session = new URLSearchParams(location.search).get('testCore')
+        return (
+          await fetch(
+            `https://${session}.demo.kipster.invalid/v1/settings/interface`,
+          )
+        ).json()
+      })
+      return [response.documentTextSize, response.documentWidth]
+    })
+    .toEqual(['large', 'full'])
+  await page.reload()
+  await openDoc(page)
+  await expect(text).toHaveCSS('font-size', '18px')
+  await doc.getByRole('button', { name: 'Expand doc' }).click()
+  await expect.poll(width).toBe(full)
+})
+
+test('the first revision marks nothing new, and later ones show tags on hover', async ({
+  page,
+}) => {
+  await startDemo(page)
+  await openDoc(page)
+  const doc = pane(page)
+  const tag = doc.locator('.fresh-tag').first()
+  await page.mouse.move(1, 1)
+  await expect(tag).toHaveCSS('opacity', '0')
+  await doc.locator('.blk.fresh').first().hover()
+  await expect(tag).toHaveCSS('opacity', '1')
+  await doc.getByRole('button', { name: /Revision 3/ }).click()
+  await page.getByRole('menuitemradio', { name: /Rev 1 / }).click()
+  await expect(doc.getByText('Viewing revision 1')).toBeVisible()
+  await expect(doc.locator('.fresh-tag, .blk.fresh')).toHaveCount(0)
+  await expect(doc.getByText('Showing changes')).toHaveCount(0)
+})
+
 test('answers, checks and edits are saved as a draft', async ({ page }) => {
   await startDemo(page)
   await openDoc(page)

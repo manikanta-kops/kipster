@@ -82,17 +82,17 @@ gives kips the owner's login keychain (where the Claude CLI keeps its sign-in), 
 GUI for browsers, and macOS consent dialogs. After a restart, nothing runs until the
 owner logs in. Updates use the private host-control socket and a launchd hold file.
 
-Both jobs start `<home>/backend/Kipster.app` (bundle ID `app.kipster.backend`),
+Both jobs start `<home>/backend/Kipster Backend.app` (bundle ID `app.kipster.backend`),
 a small signed launcher, in its `host` or `updater` role. It starts the Node
 recorded in `<home>/runtime.json`, stays its parent, forwards termination
 signals and exits with Node's status. macOS therefore shows Core, the updater
-and everything kips run (Codex, shell commands, MCP servers) as **Kipster**, and
+and everything kips run (Codex, shell commands, MCP servers) as **Kipster Backend**, and
 one grant survives Node, Core and installer updates. The jobs name the app with
 `AssociatedBundleIdentifiers`.
 
-Give Kipster Full Disk Access once, so kips' file access does not depend on
+Give Kipster Backend Full Disk Access once, so kips' file access does not depend on
 per-folder prompts: run `<home>/bin/kipster permissions`. It shows the app in Finder and opens
-System Settings → Privacy & Security → Full Disk Access; drag Kipster into the
+System Settings → Privacy & Security → Full Disk Access; drag Kipster Backend into the
 list (or click + and press Command-Shift-G for the path) and turn it on. Core
 gets the access when it next starts. The installer never changes privacy
 settings itself.

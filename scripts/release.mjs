@@ -90,7 +90,7 @@ export function writeReleaseMetadata(pkg, out, range) {
   return metadata
 }
 
-const backendApp = 'launchers/macos/Kipster.app'
+const backendApp = 'launchers/macos/Kipster Backend.app'
 /** Developer ID Application certificates of the Kipster team, as the backend app's privacy identity. */
 export const backendRequirement = 'identifier "app.kipster.backend" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = "4VU397N56A"'
 /** Fails unless the app is Developer ID signed, notarized and stapled; never publish an unsigned identity. */

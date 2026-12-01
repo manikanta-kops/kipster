@@ -42,9 +42,9 @@ export async function directory(t, prefix = 'kpi-') {
 export async function testApp(t) {
   const root = await directory(t, 'kpi-app-')
   if (process.platform === 'darwin') { const { build } = await import('../native/build.mjs'); return build({ out: root }) }
-  await mkdir(join(root, 'Kipster.app/Contents/MacOS'), { recursive: true })
-  await writeFile(join(root, 'Kipster.app/Contents/MacOS/Kipster'), '#!/bin/sh\n', { mode: 0o755 })
-  return join(root, 'Kipster.app')
+  await mkdir(join(root, 'Kipster Backend.app/Contents/MacOS'), { recursive: true })
+  await writeFile(join(root, 'Kipster Backend.app/Contents/MacOS/Kipster'), '#!/bin/sh\n', { mode: 0o755 })
+  return join(root, 'Kipster Backend.app')
 }
 export async function port() {
   const server = netServer()

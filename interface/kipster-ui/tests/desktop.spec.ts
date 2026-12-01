@@ -43,6 +43,9 @@ async function fakeConnection(page: Page, endpoint = localBackendURL) {
   return { session, requests }
 }
 
+// Requests still in flight when a test ends must not fail it.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }))
+
 const savedConnection = (page: Page) =>
   page.evaluate((key) => localStorage.getItem(key), backendStorageKey)
 
@@ -236,8 +239,19 @@ test('connection setup persists and changing destination replaces the unavailabl
   page,
 }) => {
   const requests: string[] = []
-  await page.route('http://127.0.0.1:4312*/**', async (route) => {
-    requests.push(route.request().url())
+  const session = `/__test-core/${crypto.randomUUID()}`
+  const answered = new Set<string>()
+  // Each address answers the connect check once, then is unavailable.
+  await page.route(/127\.0\.0\.1:4312[89]\//, async (route) => {
+    const url = new URL(route.request().url())
+    requests.push(url.href)
+    if (!answered.has(url.origin) && url.pathname === '/v1/bootstrap') {
+      answered.add(url.origin)
+      const response = await route.fetch({
+        url: new URL(session + url.pathname, page.url()).href,
+      })
+      return route.fulfill({ response })
+    }
     await route.fulfill({
       status: 503,
       contentType: 'application/json',
@@ -248,6 +262,7 @@ test('connection setup persists and changing destination replaces the unavailabl
       }),
     })
   })
+  await page.route(`${localBackendURL}/**`, (route) => route.abort())
   await page.goto('/tests/desktop.html')
   await page.getByLabel('Backend address').fill('http://127.0.0.1:43128')
   await page.getByRole('button', { name: 'Connect', exact: true }).click()

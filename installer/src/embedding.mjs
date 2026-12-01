@@ -1,8 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { createReadStream } from 'node:fs'
 import { access, constants, lstat, open, readdir, readlink, rename, rm } from 'node:fs/promises'
+import { get as httpGet } from 'node:http'
+import { get as httpsGet } from 'node:https'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { digest, exists, json, privateDirectory, save, syncDirectory } from './files.mjs'
 import { run } from './process.mjs'
+import { progress } from './progress.mjs'
 
 const build = 'b11565', release = `https://github.com/ggml-org/llama.cpp/releases/download/${build}/`
 const server = (name, size, sha256) => ({ name, url: release + name, size, sha256 })
@@ -43,27 +47,93 @@ function source(value) {
   return address
 }
 
-/** Streams a download beside its destination and renames it into place only after its size and SHA-256 match. */
-export async function downloadVerified(url, destination, expected, { timeout = 30 * 60000 } = {}) {
-  const temporary = `${destination}.${randomUUID()}.download`
-  try {
-    const response = await fetch(source(url), { signal: AbortSignal.timeout(timeout) })
-    source(response.url)
-    if (!response.ok) throw new Error(`Download of ${url} failed (HTTP ${response.status}).`)
-    const file = await open(temporary, 'wx', 0o600), hash = createHash('sha256')
-    let size = 0
+/** A download that trying again cannot fix. */
+class Refused extends Error {}
+// Node's fetch negotiates HTTP/2 with a small receive window, which limits large downloads on
+// connections with a long round trip. These modules use HTTP/1.1.
+function request(url, headers, signal, redirects = 5) {
+  const address = source(url)
+  return new Promise((resolve, reject) => {
+    const get = address.protocol === 'https:' ? httpsGet : httpGet
+    get(address, { headers, signal }, response => {
+      // Aborting between the headers and the first read would otherwise be unhandled.
+      response.on('error', () => {})
+      if (![301, 302, 303, 307, 308].includes(response.statusCode)) return resolve(response)
+      response.resume()
+      if (!redirects || !response.headers.location) return reject(new Refused(`Download of ${url} redirected too often.`))
+      try { resolve(request(new URL(response.headers.location, address).href, headers, signal, redirects - 1)) } catch (error) { reject(new Refused(error.message)) }
+    }).once('error', reject)
+  })
+}
+
+/**
+ * Downloads beside the destination and renames it into place only after its size and SHA-256 match.
+ * A lost or silent connection is retried, and an unfinished download continues where it stopped,
+ * also in a later call. It gives up after `attempts` tries in a row without a new byte.
+ */
+export async function downloadVerified(url, destination, expected, { idle = 60000, slow = 30000, attempts = 10, delay = 1000 } = {}) {
+  const partial = `${destination}.${expected.sha256.slice(0, 16)}.part`
+  source(url)
+  let hash = createHash('sha256'), size = 0, kept = false
+  if (await exists(partial)) {
+    if (!(await lstat(partial)).isFile()) throw new Error(`${partial} is not a regular file.`)
+    for await (const chunk of createReadStream(partial)) { hash.update(chunk); size += chunk.length }
+    kept = size > 0
+  }
+  const report = state => progress({ url, done: size, total: expected.size, ...(state ? { state } : {}) })
+  const restart = async file => { await file.truncate(0); hash = createHash('sha256'); size = 0; kept = false }
+  const once = async () => {
+    const controller = new AbortController()
+    let seen = Date.now(), reported = 0
+    const watch = setInterval(() => {
+      const quiet = Date.now() - seen
+      if (quiet >= idle) controller.abort()
+      else if (quiet >= slow) report('slow')
+    }, Math.min(1000, slow / 2))
     try {
-      for await (const chunk of response.body) {
-        size += chunk.length
-        if (size > expected.size) throw new Error(`Size mismatch for ${url}.`)
-        hash.update(chunk); await file.writeFile(chunk)
+      const response = await request(url, size ? { range: `bytes=${size}-` } : {}, controller.signal)
+      const status = response.statusCode, resumed = status === 206 && response.headers['content-range']?.startsWith(`bytes ${size}-`)
+      if (status !== 200 && !resumed && status !== 416) {
+        response.destroy()
+        if (status >= 500 || status === 429) throw new Error(`Download of ${url} failed (HTTP ${status}).`)
+        throw new Refused(`Download of ${url} failed (HTTP ${status}).`)
       }
-      await file.sync()
-    } finally { await file.close() }
-    if (size !== expected.size || hash.digest('hex') !== expected.sha256) throw new Error(`Size or SHA-256 mismatch for ${url}; the download was discarded.`)
-    await rename(temporary, destination)
-    await syncDirectory(dirname(destination))
-  } finally { await rm(temporary, { force: true }) }
+      const file = await open(partial, 'a', 0o600)
+      try {
+        if (!resumed) await restart(file)
+        if (status === 416) { response.destroy(); throw new Error(`Download of ${url} starts again.`) }
+        for await (const chunk of response) {
+          seen = Date.now()
+          if (size + chunk.length > expected.size) throw new Refused(`Size mismatch for ${url}.`)
+          await file.writeFile(chunk)
+          hash.update(chunk); size += chunk.length
+          if (seen - reported >= 250) { reported = seen; report() }
+        }
+        await file.sync()
+      } finally { await file.close() }
+    } finally { clearInterval(watch) }
+  }
+  for (let failures = 0; ;) {
+    const before = size
+    report()
+    try { if (size < expected.size) await once() }
+    catch (error) {
+      if (error instanceof Refused) { await rm(partial, { force: true }); throw error }
+      failures = size > before ? 0 : failures + 1
+      if (failures >= attempts) throw new Error(`Download of ${url} failed: ${error.name === 'AbortError' ? 'no data arrived' : error.message}. Trying again continues it.`)
+      report('lost')
+      await new Promise(resolve => setTimeout(resolve, Math.min(10, 2 ** failures) * delay))
+      continue
+    }
+    if (size === expected.size && hash.digest('hex') === expected.sha256) break
+    await rm(partial, { force: true })
+    // A damaged leftover gets one clean download; a wrong fresh one is refused.
+    if (!kept) throw new Error(`Size or SHA-256 mismatch for ${url}; the download was discarded.`)
+    hash = createHash('sha256'); size = 0; kept = false
+  }
+  report()
+  await rename(partial, destination)
+  await syncDirectory(dirname(destination))
 }
 
 const markerName = '.kipster-release.json'

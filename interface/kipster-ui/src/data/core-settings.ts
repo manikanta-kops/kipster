@@ -232,6 +232,9 @@ export type InterfaceChoices = {
   desktopNotifications: boolean | null
   /** Which threads every chat's feed shows. */
   threadFilter: string | null
+  /** How every document looks; null also when the connected Core does not keep them. */
+  documentTextSize: string | null
+  documentWidth: string | null
 } & Record<(typeof notificationChoices)[number], boolean | null>
 export function parseInterfaceChoices(value: unknown): InterfaceChoices {
   check(
@@ -244,7 +247,10 @@ export function parseInterfaceChoices(value: unknown): InterfaceChoices {
       notificationChoices.every(
         (name) => value[name] === null || typeof value[name] === 'boolean',
       ) &&
-      (value.threadFilter === null || typeof value.threadFilter === 'string'),
+      (value.threadFilter === null || typeof value.threadFilter === 'string') &&
+      [value.documentTextSize, value.documentWidth].every(
+        (choice) => choice == null || typeof choice === 'string',
+      ),
   )
   return {
     revision: value.revision,
@@ -252,6 +258,8 @@ export function parseInterfaceChoices(value: unknown): InterfaceChoices {
     theme: value.theme,
     desktopNotifications: value.desktopNotifications,
     threadFilter: value.threadFilter,
+    documentTextSize: value.documentTextSize ?? null,
+    documentWidth: value.documentWidth ?? null,
     ...Object.fromEntries(
       notificationChoices.map((name) => [name, value[name]]),
     ),
@@ -830,6 +838,72 @@ export class CoreSettingsClient {
   }
   async directory(signal: AbortSignal) {
     return parseDirectory(await this.request('GET', '/v1/directory', signal))
+  }
+  async person(signal: AbortSignal) {
+    const value = await this.request('GET', '/v1/settings/person', signal)
+    check(record(value) && typeof value.name === 'string')
+    return value.name
+  }
+  async savePerson(name: string, signal: AbortSignal) {
+    await this.request('PUT', '/v1/settings/person', signal, {
+      version: 1,
+      name,
+    })
+  }
+  async onboarding(signal: AbortSignal) {
+    const value = await this.request('GET', '/v1/settings/onboarding', signal)
+    check(record(value) && typeof value.completed === 'boolean')
+    return value.completed
+  }
+  async completeOnboarding(signal: AbortSignal) {
+    await this.request('POST', '/v1/settings/onboarding/complete', signal, {
+      version: 1,
+    })
+  }
+  async starters(signal: AbortSignal) {
+    const value = await this.request('GET', '/v1/starters', signal)
+    check(record(value))
+    return list(value.starters, (starter) => {
+      check(
+        record(starter) &&
+          typeof starter.key === 'string' &&
+          typeof starter.name === 'string' &&
+          typeof starter.description === 'string',
+      )
+      return starter as { key: string; name: string; description: string }
+    })
+  }
+  async createStarters(
+    organizationId: string,
+    keys: string[],
+    signal: AbortSignal,
+  ) {
+    await this.request('POST', '/v1/starters', signal, {
+      version: 1,
+      operationId: crypto.randomUUID(),
+      organizationId,
+      keys,
+    })
+  }
+  async renameAgent(agentId: string, name: string, signal: AbortSignal) {
+    await this.request(
+      'PUT',
+      `/v1/agents/${encodeURIComponent(agentId)}`,
+      signal,
+      { version: 1, operationId: crypto.randomUUID(), name },
+    )
+  }
+  async renameOrganization(
+    organizationId: string,
+    name: string,
+    signal: AbortSignal,
+  ) {
+    await this.request(
+      'PUT',
+      `/v1/organizations/${encodeURIComponent(organizationId)}`,
+      signal,
+      { version: 1, operationId: crypto.randomUUID(), name },
+    )
   }
   async interfacePreferences(signal: AbortSignal) {
     return parseInterfaceChoices(

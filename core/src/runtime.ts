@@ -23,6 +23,7 @@ export async function loadMigrations(): Promise<{ version: string; sql: string }
   const paths = [
     './platform/postgres/migrations/001_baseline.sql',
     './platform/postgres/migrations/002_onboarding.sql',
+    './platform/postgres/migrations/003_document_view.sql',
   ]
   return Promise.all(paths.map(async path => ({ version: path.slice(path.lastIndexOf('/') + 1), sql: await readFile(new URL(path, import.meta.url), 'utf8') })))
 }

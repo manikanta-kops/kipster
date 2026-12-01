@@ -78,6 +78,11 @@ try {
           },
         ],
       },
+      '/v1/settings/permissions': {
+        revision: 0,
+        mode: 'auto',
+        alwaysAllowed: [],
+      },
       '/v1/settings/learning': {
         enabled: false,
         sleepTime: '03:00',

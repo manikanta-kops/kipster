@@ -3,12 +3,12 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
-  <key>CFBundleDisplayName</key><string>Kipster</string>
+  <key>CFBundleDisplayName</key><string>Kipster Backend</string>
   <key>CFBundleExecutable</key><string>Kipster</string>
   <key>CFBundleIconFile</key><string>Kipster</string>
   <key>CFBundleIdentifier</key><string>app.kipster.backend</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-  <key>CFBundleName</key><string>Kipster</string>
+  <key>CFBundleName</key><string>Kipster Backend</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>@VERSION@</string>
   <key>CFBundleVersion</key><string>@VERSION@</string>

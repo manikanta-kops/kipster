@@ -1,5 +1,6 @@
 mod links;
 mod notifications;
+mod setup;
 mod shell;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -141,6 +142,12 @@ pub fn run() {
             shell::open_at_login_enabled,
             shell::set_open_at_login,
             links::open_external,
+            setup::setup_prepare,
+            setup::setup_step,
+            setup::setup_access,
+            setup::setup_access_request,
+            setup::setup_access_close,
+            setup::setup_terminal,
         ])
         .build(context)
         .expect("error while building Kipster")

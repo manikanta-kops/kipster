@@ -54,6 +54,7 @@ import {
   DocumentClient,
   type Summary as DocumentSummary,
 } from '../../data/documents'
+import { FoldScope } from '../chat/MessageFold'
 import { useScrollHistory } from '../chat/use-scroll-history'
 import { usePointerGloss } from '../../app/use-pointer-gloss'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
@@ -200,10 +201,13 @@ export function Workspace({
   endpoint,
   appearance,
   changeConnection,
+  openAdminKip = false,
 }: {
   endpoint: string
   appearance: Appearance
   changeConnection?: () => void
+  /** Opens the admin kip's chat once the workspace loads, as onboarding ends there. */
+  openAdminKip?: boolean
 }) {
   const [applicationUpdates] = useState(() => new ApplicationUpdates())
   const platform = useContext(PlatformContext)
@@ -358,6 +362,8 @@ export function Workspace({
   const [localError, setLocalError] = useState('')
   const [connection, setConnection] = useState(connecting)
   const [threadConnection, setThreadConnection] = useState('')
+  /** The open thread, once its current state was read from Core. */
+  const [loadedThread, setLoadedThread] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
   const { theme } = appearance
   usePointerGloss()
@@ -383,6 +389,11 @@ export function Workspace({
     setChosenFilter({ value, over: savedFilter })
     void interfacePreferences?.save({ threadFilter: value }).catch(() => {})
   }
+  // Closing and reopening a thread is a new visit, even while its pane is still on the way out.
+  const shownThread = openDoc ? null : selected
+  const [visit, setVisit] = useState({ thread: shownThread, count: 0 })
+  if (visit.thread !== shownThread)
+    setVisit({ thread: shownThread, count: visit.count + 1 })
   const feedScroll = useRef<HTMLDivElement>(null)
   const threadScroll = useRef<HTMLDivElement>(null)
   const historyControls = useRef<{ latest: () => void }>(null)
@@ -733,6 +744,15 @@ export function Workspace({
           setLocalError('This selection could not be saved on this device.'),
       )
   }
+  const adminOpened = useRef(!openAdminKip)
+  const adminKipId = view?.agentRoles[0]?.agentId
+  useEffect(() => {
+    if (adminOpened.current || !appReady || !scope || !adminKipId) return
+    adminOpened.current = true
+    navigate({ target: 'installation', agentId: adminKipId })
+    // Runs once, when the workspace first has the admin kip.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appReady, scope, adminKipId])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.isComposing || document.querySelector('dialog[open]')) return
@@ -1139,6 +1159,7 @@ export function Workspace({
               ),
             }))
             cursor = snap.cursor
+            setLoadedThread(selected)
           }
           setThreadConnection('')
           await client.events(
@@ -1219,7 +1240,10 @@ export function Workspace({
         }
       }
     })()
-    return () => abort.abort()
+    return () => {
+      abort.abort()
+      setLoadedThread(null)
+    }
   }, [client, identity, selected, reload, threadGone])
 
   const current = Object.values(summaries)
@@ -1541,12 +1565,21 @@ export function Workspace({
     message: TextMessage,
     trail?: ReactNode,
     continued?: boolean,
+    last = false,
   ) => (
     <Message
       message={preview.messagesById[message.id]}
       data={preview}
       trail={trail}
       continued={continued}
+      fold={{
+        id: message.id,
+        own: message.authorId === identity?.callerId,
+        position: message.position,
+        runId: message.runId,
+        draft: !message.final,
+        last,
+      }}
       openThread={openThread}
     />
   )
@@ -1896,6 +1929,16 @@ export function Workspace({
       )
     : new Map<string, RunWork>()
   const runsById = new Map([...runs.values()].map((run) => [run.runId, run]))
+  // Runs still answering: their messages never collapse while the person reads along.
+  const activeRuns = new Set(
+    Object.values(selected ? (works[selected] ?? {}) : {})
+      .filter((w) =>
+        ['preparing', 'running', 'waiting', 'cancellation-requested'].includes(
+          w.state,
+        ),
+      )
+      .map((w) => w.runId),
+  )
   const lastReply = new Map<string, string>()
   for (const message of threadMessages)
     if (message.runId) lastReply.set(message.runId, message.id)
@@ -2177,7 +2220,7 @@ export function Workspace({
             tabIndex={-1}
             data-file-drop
           >
-            <header className="toolbar" data-tauri-drag-region>
+            <header className="toolbar" data-window-drag>
               <button
                 className="icon-button mat thin toolbar-menu"
                 aria-label="Show sidebar"
@@ -2423,72 +2466,73 @@ export function Workspace({
                     </>
                   }
                   messages={
-                    <HistoryWindow
-                      controls={historyControls}
-                      key={selected}
-                      items={ordered(selected)}
-                      render={(message) => (
-                        <motion.article
-                          className={`thread-reply${continues(message) ? ' continued' : ''}`}
-                          key={message.id}
-                          initial={{ opacity: 0, y: reduceMotion ? 0 : 8 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={quickFade}
-                        >
-                          {message.id ===
-                            preview.threadsById[selected].rootMessageId && (
-                            <div className="date-divider">
-                              <time dateTime={summaries[selected].createdAt}>
-                                {new Date(
-                                  summaries[selected].createdAt,
-                                ).toLocaleDateString(undefined, {
-                                  day: 'numeric',
-                                  month: 'long',
-                                  year: 'numeric',
-                                })}
-                              </time>
-                            </div>
-                          )}
-                          {renderMessage(
-                            message,
-                            replyRun(message) &&
-                              workBlock(
-                                replyRun(message)!,
-                                preview.messagesById[message.id]?.status ===
-                                  'draft',
-                              ),
-                            continues(message),
-                          )}
-                          {message.id ===
-                            preview.threadsById[selected].rootMessageId && (
-                            <div className="date-divider replies-divider">
-                              <span>
-                                {ordered(selected).length === 1
-                                  ? 'No replies yet'
-                                  : `${ordered(selected).length - 1} ${ordered(selected).length === 2 ? 'reply' : 'replies'}`}
-                              </span>
-                            </div>
-                          )}
-                          {Object.values(works[selected] ?? {})
-                            .filter(
-                              (w) =>
-                                w.messageId === message.id &&
-                                w.runId !== currentRun &&
-                                !runs.has(w.messageId) &&
-                                ended[w.state],
-                            )
-                            .map((w) => (
-                              <p className="queue-message-status" key={w.runId}>
-                                {w.state === 'cancelled' && !w.attemptId
-                                  ? 'Queued follow-up cancelled'
-                                  : ended[w.state]}
-                              </p>
-                            ))}
-                          {waitingRun(message) &&
-                            workTurn(waitingRun(message)!)}
-                        </motion.article>
-                      )}
-                    />
+                    <FoldScope
+                      key={visit.count}
+                      ready={loadedThread === selected}
+                      position={threadMessages.at(-1)?.position ?? 0}
+                      activeRuns={activeRuns}
+                    >
+                      <HistoryWindow
+                        controls={historyControls}
+                        key={selected}
+                        items={ordered(selected)}
+                        render={(message) => (
+                          <motion.article
+                            className={`thread-reply${continues(message) ? ' continued' : ''}`}
+                            key={message.id}
+                            initial={{ opacity: 0, y: reduceMotion ? 0 : 8 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={quickFade}
+                          >
+                            {message.id ===
+                              preview.threadsById[selected].rootMessageId && (
+                              <div className="date-divider">
+                                <time dateTime={summaries[selected].createdAt}>
+                                  {new Date(
+                                    summaries[selected].createdAt,
+                                  ).toLocaleDateString(undefined, {
+                                    day: 'numeric',
+                                    month: 'long',
+                                    year: 'numeric',
+                                  })}
+                                </time>
+                              </div>
+                            )}
+                            {renderMessage(
+                              message,
+                              replyRun(message) &&
+                                workBlock(
+                                  replyRun(message)!,
+                                  preview.messagesById[message.id]?.status ===
+                                    'draft',
+                                ),
+                              continues(message),
+                              message.id === threadMessages.at(-1)?.id,
+                            )}
+                            {Object.values(works[selected] ?? {})
+                              .filter(
+                                (w) =>
+                                  w.messageId === message.id &&
+                                  w.runId !== currentRun &&
+                                  !runs.has(w.messageId) &&
+                                  ended[w.state],
+                              )
+                              .map((w) => (
+                                <p
+                                  className="queue-message-status"
+                                  key={w.runId}
+                                >
+                                  {w.state === 'cancelled' && !w.attemptId
+                                    ? 'Queued follow-up cancelled'
+                                    : ended[w.state]}
+                                </p>
+                              ))}
+                            {waitingRun(message) &&
+                              workTurn(waitingRun(message)!)}
+                          </motion.article>
+                        )}
+                      />
+                    </FoldScope>
                   }
                   work={
                     <>

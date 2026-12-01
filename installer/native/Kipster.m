@@ -10,12 +10,17 @@
 //   Kipster --role host    --home <home>
 //   Kipster --role updater --home <home>
 //   Kipster --role cli     --home <home> [-- <arguments>...]
+//   Kipster --role access
+//
+// The access role starts nothing: opened through Launch Services, so that macOS
+// judges Kipster itself, it prints whether Full Disk Access is on.
 //
 // In the cli role, `runtime --node <absolute-path>` runs with that candidate
 // Node, so a missing stored runtime can always be replaced.
 
 #import <Foundation/Foundation.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdio.h>
@@ -83,7 +88,16 @@ static NSString *storedNode(NSString *home, NSString **problem) {
   return node;
 }
 
+// macOS opens its own privacy database only for programs with Full Disk Access.
+static int printAccess(void) {
+  int file = open("/Library/Application Support/com.apple.TCC/TCC.db", O_RDONLY | O_CLOEXEC);
+  if (file >= 0) close(file);
+  puts(file >= 0 ? "granted" : "denied");
+  return 0;
+}
+
 static int launch(int argc, const char *argv[]) {
+  if (argc == 3 && !strcmp(argv[1], "--role") && !strcmp(argv[2], "access")) return printAccess();
   NSString *role = nil, *home = nil;
   NSMutableArray<NSString *> *rest = [NSMutableArray array];
   int index = 1;

@@ -13,6 +13,8 @@ import type {
   NotificationPermission,
   NotificationTarget,
   Platform,
+  SetupProgress,
+  SetupResult,
 } from './platform'
 
 /** Rust commands in `src-tauri/src/notifications.rs`. */
@@ -50,6 +52,18 @@ function onNotificationOpen(listener: (target: NotificationTarget) => void) {
   }
 }
 
+function onSetupProgress(listener: (progress: SetupProgress) => void) {
+  const unlisten = listen<SetupProgress>('setup-progress', ({ payload }) =>
+    listener(payload),
+  )
+  return () => {
+    void unlisten.then(
+      (stop) => stop(),
+      () => {},
+    )
+  }
+}
+
 function hostSetting(read: string, write: string): HostSetting {
   return {
     get: () => invoke<boolean>(read),
@@ -67,6 +81,20 @@ export const tauriPlatform: Platform = {
   },
   recording: browserRecording,
   openExternal: (url) => invoke('open_external', { url }),
+  setup: macOS
+    ? {
+        prepare: (part) => invoke<string | null>('setup_prepare', { part }),
+        run: (action, step) =>
+          invoke<SetupResult>('setup_step', { action, step }),
+        terminal: (kind, prompt) => invoke('setup_terminal', { kind, prompt }),
+        onProgress: onSetupProgress,
+        access: {
+          granted: () => invoke<boolean>('setup_access'),
+          request: (hint) => invoke<boolean>('setup_access_request', { hint }),
+          close: () => invoke('setup_access_close'),
+        },
+      }
+    : undefined,
   notifications: {
     supported: true,
     permission: () => invoke<NotificationPermission>('notification_permission'),
@@ -79,6 +107,12 @@ export const tauriPlatform: Platform = {
       ? () => invoke('open_notification_settings')
       : undefined,
   },
+  window: macOS
+    ? {
+        drag: () => void getCurrentWindow().startDragging(),
+        zoom: () => void invoke('plugin:window|internal_toggle_maximize'),
+      }
+    : undefined,
   // Window lifecycle and the Dock badge are implemented for macOS only.
   badge: macOS
     ? {

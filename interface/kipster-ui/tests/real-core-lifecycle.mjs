@@ -98,6 +98,7 @@ try {
     settings,
   })
   await call('PUT', `/v1/agents/${rootAgentId}/settings`, { ...op(), settings })
+  await call('POST', '/v1/settings/onboarding/complete', { version: 1 })
   const agent = (
     await call('POST', '/v1/agents', { ...op(), name: 'Scout', organizationId })
   ).agent
