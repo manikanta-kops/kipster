@@ -50,6 +50,7 @@ export interface SetupResult {
 export type SetupTerminal =
   | 'brew'
   | 'claude-install'
+  | 'codex-install'
   | 'claude-login'
   | 'codex-login'
   | 'claude-fix'

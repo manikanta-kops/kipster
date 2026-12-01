@@ -143,12 +143,12 @@ test('the packed installer carries a sealed app that installs, refreshes and res
   for (const name of ['src', 'package.json', 'README.md', 'launchers/core.mjs', 'launchers/kipster.mjs']) await cp(join(repository, 'installer', name), join(source, name), { recursive: true })
   build({ out: join(source, 'launchers/macos') })
   const packed = JSON.parse(await run('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', work], { cwd: source }))
-  assert.ok(packed[0].files.some(file => file.path === 'launchers/macos/Kipster.app/Contents/MacOS/Kipster' && file.mode === 0o755))
+  assert.ok(packed[0].files.some(file => file.path === 'launchers/macos/Kipster Backend.app/Contents/MacOS/Kipster' && file.mode === 0o755))
   const installation = join(work, 'installation')
   await mkdir(installation)
   await writeFile(join(installation, 'package.json'), '{"private":true}')
   await run('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', join(work, packed[0].filename)], { cwd: installation, timeout: 60000 })
-  const extracted = join(installation, 'node_modules/@kipster/installer/launchers/macos/Kipster.app')
+  const extracted = join(installation, 'node_modules/@kipster/installer/launchers/macos/Kipster Backend.app')
   assert.equal(await verifyApp(extracted), null) // ad hoc: valid, but no signing team
   await assert.rejects(verifyApp(extracted, { requireTeam: true }), /no stable signing identity/)
 
@@ -165,7 +165,7 @@ test('the packed installer carries a sealed app that installs, refreshes and res
   await restoreApp(path, replaced.previous)
   assert.equal(await treeDigest(installedApp(path)), await treeDigest(extracted))
   // A broken seal is refused and leaves the installed app untouched.
-  const tampered = join(work, 'tampered/Kipster.app')
+  const tampered = join(work, 'tampered/Kipster Backend.app')
   await cp(next, tampered, { recursive: true })
   await writeFile(join(tampered, 'Contents/Resources/extra.txt'), 'not sealed')
   await assert.rejects(installApp(path, tampered), /not a validly signed Kipster app/)

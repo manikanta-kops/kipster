@@ -35,7 +35,7 @@ test('login job templates fence startup, run in the login session and exclude cr
 })
 test('login jobs start the Kipster app in their role and name it as their app', () => {
   const [host, updater] = templates('/tmp/kipster&home', { PATH: '/runtime/bin' })
-  const program = '<string>/tmp/kipster&amp;home/backend/Kipster.app/Contents/MacOS/Kipster</string>'
+  const program = '<string>/tmp/kipster&amp;home/backend/Kipster Backend.app/Contents/MacOS/Kipster</string>'
   assert.ok(host.contents.includes(`<key>ProgramArguments</key><array>${program}<string>--role</string><string>host</string><string>--home</string><string>/tmp/kipster&amp;home</string></array>`))
   assert.ok(updater.contents.includes(`<key>ProgramArguments</key><array>${program}<string>--role</string><string>updater</string><string>--home</string><string>/tmp/kipster&amp;home</string></array>`))
   for (const job of [host, updater]) {
@@ -97,7 +97,7 @@ test('the kipster command runs through the Kipster app and quotes its home', asy
   assert.deepEqual(JSON.parse(output), ['status', 'two words'])
 })
 test('writeServices needs the Kipster app for login jobs and records the runtime either way', async t => {
-  const home = await directory(t), missing = join(home, 'missing/Kipster.app')
+  const home = await directory(t), missing = join(home, 'missing/Kipster Backend.app')
   await assert.rejects(writeServices(home, { PATH: '/usr/bin' }, { services: 'launchd', source: missing }), /no Kipster app/)
   const jobs = await writeServices(home, { PATH: '/usr/bin' }, { services: 'manual', source: missing })
   assert.equal(await readRuntime(home), process.execPath)
@@ -108,11 +108,11 @@ test('permissions reveals the installed app and opens Full Disk Access', async t
   const home = await directory(t), calls = [], lines = []
   const options = { runCommand: async (...call) => { calls.push(call.slice(0, 2)) }, log: line => lines.push(line) }
   await assert.rejects(permissions(home, options), /Reinstall Kipster/)
-  await mkdir(join(home, 'backend/Kipster.app'), { recursive: true })
+  await mkdir(join(home, 'backend/Kipster Backend.app'), { recursive: true })
   await permissions(home, options)
-  assert.deepEqual(calls, [['/usr/bin/open', ['-R', join(home, 'backend/Kipster.app')]], ['/usr/bin/open', [fullDiskAccess]]])
+  assert.deepEqual(calls, [['/usr/bin/open', ['-R', join(home, 'backend/Kipster Backend.app')]], ['/usr/bin/open', [fullDiskAccess]]])
   assert.equal(fullDiskAccess, 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles')
-  assert.match(lines[0], /In Full Disk Access, drag Kipster .* then turn Kipster on\./)
+  assert.match(lines[0], /In Full Disk Access, drag Kipster Backend .* then turn Kipster Backend on\./)
 })
 test('uninstall unloads and removes both owned login jobs and accepts already removed jobs', async () => {
   const jobs = templates('/tmp/test-home', { PATH: '/runtime/bin' }), session = `gui/${process.getuid()}`
@@ -469,7 +469,7 @@ test('updates replace a changed Kipster app while Core is held, and rollback res
   const home = await directory(t), { databaseUrl } = await database(t), catalog = await catalogs(t, { versions: ['0.1.0', '0.2.0', '0.3.0'] })
   const { path, maintenancePath } = await configuration(t, home, databaseUrl)
   await install({ home, config: path, maintenanceConfig: maintenancePath, catalog: catalog.base, noLaunchd: true, healthTimeout: 5000 }, hooks)
-  const installed = join(home, 'backend/Kipster.app'), version = async () => /<key>CFBundleVersion<\/key><string>([^<]+)/.exec(await readFile(join(installed, 'Contents/Info.plist'), 'utf8'))[1]
+  const installed = join(home, 'backend/Kipster Backend.app'), version = async () => /<key>CFBundleVersion<\/key><string>([^<]+)/.exec(await readFile(join(installed, 'Contents/Info.plist'), 'utf8'))[1]
   const { installApp } = await import('../src/backend.mjs')
   const apps = await directory(t, 'kpi-apps-')
   const first = await installApp(home, build({ out: join(apps, 'first'), version: '1.0.0' }))
@@ -480,7 +480,7 @@ test('updates replace a changed Kipster app while Core is held, and rollback res
   const installer = await Installer.open(home, hooks)
   await installer.update()
   assert.equal(await version(), '2.0.0')
-  assert.deepEqual(await readdir(join(home, 'backend')), ['Kipster.app'])
+  assert.deepEqual(await readdir(join(home, 'backend')), ['Kipster Backend.app'])
   build({ out: join(catalog.installerSource, 'launchers/macos'), version: '3.0.0' })
   await catalog.pack('installer', '0.3.0', catalog.installerSource)
   catalog.select('0.3.0')
@@ -490,6 +490,6 @@ test('updates replace a changed Kipster app while Core is held, and rollback res
   await assert.rejects(installer.update(), /Core setup failed/)
   assert.equal(during, '3.0.0')
   assert.equal(await version(), '2.0.0')
-  assert.deepEqual(await readdir(join(home, 'backend')), ['Kipster.app'])
+  assert.deepEqual(await readdir(join(home, 'backend')), ['Kipster Backend.app'])
   assert.equal((await installer.status()).coreVersion, '0.2.0')
 })

@@ -187,16 +187,16 @@ const av = (name: string, size = 30, hue?: string) =>
     : `<span class="i-av hue-${hue || HUE[name] || 'you'}" style="--s:${size}px" aria-hidden="true">${esc(name[0])}</span>`
 
 const TOOL_HUE: Record<string, string> = {
-  Gmail: '#ea4335',
-  'Google Calendar': '#4285f4',
-  Slack: '#e01e5a',
   Notion: '#f1f1ef',
-  GitHub: '#8b949e',
-  'Google Drive': '#1fa463',
+  Todoist: '#e44332',
   Linear: '#5e6ad2',
-  Figma: '#a259ff',
+  Atlassian: '#1868db',
+  Calendly: '#006bff',
+  Stripe: '#635bff',
+  Airtable: '#fcb400',
+  Evernote: '#00a82d',
 }
-const TOOL_INK: Record<string, string> = { Notion: '#111' }
+const TOOL_INK: Record<string, string> = { Notion: '#111', Airtable: '#111' }
 
 // The example box's natural size; it scales down to fit small windows.
 const DEMO_W = 680
@@ -765,7 +765,7 @@ export function playIntro(stage: HTMLElement, onDone: () => void) {
       const tiles = $$('.i-tile', c)
       await showEach(tiles, 50)
       await bsleep(500)
-      for (const name of ['Gmail', 'Google Calendar']) {
+      for (const name of ['Notion', 'Todoist']) {
         const t = tiles.find((n) => n.dataset.name === name)!
         const st = $('.i-tile-st', t)
         st.className = 'i-tile-st busy'

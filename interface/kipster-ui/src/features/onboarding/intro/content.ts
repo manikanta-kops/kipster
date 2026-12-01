@@ -44,7 +44,7 @@ export const story: Beat[] = [
   {
     id: 'tools',
     title: 'Connect your tools.',
-    line: 'Gmail, Calendar, Slack, GitHub and 250 more. Kips use them to get real work done.',
+    line: 'Notion, Todoist, Linear, Stripe and 250 more. Kips use them to get real work done.',
   },
   {
     id: 'away',
@@ -107,14 +107,14 @@ export const brief = {
 }
 
 export const tools = [
-  'Gmail',
-  'Google Calendar',
-  'Slack',
   'Notion',
-  'GitHub',
-  'Google Drive',
+  'Todoist',
   'Linear',
-  'Figma',
+  'Atlassian',
+  'Calendly',
+  'Stripe',
+  'Airtable',
+  'Evernote',
 ]
 
 export const morningBrief = {

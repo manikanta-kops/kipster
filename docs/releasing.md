@@ -90,9 +90,9 @@ unsigned.
 
 ### Installer backend app
 
-The installer tarball contains `launchers/macos/Kipster.app`
+The installer tarball contains `launchers/macos/Kipster Backend.app`
 (`app.kipster.backend`), which runs Core and the updater so macOS privacy shows
-them as Kipster. The installer builds on macOS. Its release job requires the
+them as Kipster Backend. The installer builds on macOS. Its release job requires the
 same secrets: it signs the app with Developer ID, the hardened runtime and a
 secure timestamp in a temporary keychain, notarizes it with `notarytool`,
 staples it and checks it with Gatekeeper before packing. `scripts/release.mjs`

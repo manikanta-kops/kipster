@@ -59,12 +59,23 @@ export function FirstRun({
   >('checking')
   useEffect(() => {
     const abort = new AbortController()
-    new CoreSettingsClient(endpoint)
-      .onboarding(abort.signal)
-      .then((completed) => setState(completed ? 'done' : 'onboarding'))
-      // The workspace reports an unreachable Core itself.
-      .catch(() => !abort.signal.aborted && setState('done'))
-    return () => abort.abort()
+    const client = new CoreSettingsClient(endpoint)
+    let retry = 0
+    const read = () =>
+      client
+        .onboarding(abort.signal)
+        .then((completed) => setState(completed ? 'done' : 'onboarding'))
+        .catch(() => {
+          if (abort.signal.aborted) return
+          // The workspace reports an unreachable Core itself; setup still opens once Core answers.
+          setState('done')
+          retry = window.setTimeout(() => void read(), 1500)
+        })
+    void read()
+    return () => {
+      abort.abort()
+      window.clearTimeout(retry)
+    }
   }, [endpoint])
   if (state === 'checking')
     return (

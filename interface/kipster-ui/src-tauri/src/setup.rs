@@ -186,13 +186,14 @@ fn quote(text: &str) -> String {
 }
 
 /// Opens Terminal for a step that needs the person: installing Homebrew, signing in, or fixing with an AI.
-/// `kind` is one of brew, claude-install, claude-login, codex-login, claude-fix or codex-fix; `prompt` is only used to fix.
+/// `kind` is one of brew, claude-install, codex-install, claude-login, codex-login, claude-fix or codex-fix; `prompt` is only used to fix.
 #[tauri::command]
 pub fn setup_terminal(app: AppHandle, kind: String, prompt: Option<String>) -> Result<(), String> {
     let dir = base(&app)?;
     let line = match kind.as_str() {
         "brew" => "/bin/bash -c \"$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\"".to_string(),
         "claude-install" => "curl -fsSL https://claude.ai/install.sh | bash && ~/.local/bin/claude auth login".to_string(),
+        "codex-install" => "curl -fsSL https://chatgpt.com/codex/install.sh | sh && ~/.local/bin/codex login".to_string(),
         "claude-login" => "claude auth login".to_string(),
         "codex-login" => "codex login".to_string(),
         "claude-fix" | "codex-fix" => {

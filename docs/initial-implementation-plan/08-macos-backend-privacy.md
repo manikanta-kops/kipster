@@ -5,7 +5,9 @@ Full Disk Access grant are verified on a real Mac before 0.1.0.
 
 The system LaunchDaemons and `repair-services` described here are superseded by
 [decision block 9](09-macos-login-services.md): Core and the updater are now
-per-user login jobs.
+per-user login jobs. The app is now named **Kipster Backend**
+(`Kipster Backend.app`), so it differs from the desktop app; its bundle ID and
+executable are unchanged.
 
 ## Outcome
 

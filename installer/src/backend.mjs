@@ -1,7 +1,7 @@
 // The Kipster backend app and the runtime it starts.
 //
-// launchd runs <home>/backend/Kipster.app for Core and the updater, so macOS
-// privacy attributes their work to Kipster (bundle ID app.kipster.backend).
+// launchd runs <home>/backend/Kipster Backend.app for Core and the updater, so macOS
+// privacy attributes their work to Kipster Backend (bundle ID app.kipster.backend).
 // The Node it starts is recorded outside the signed bundle in runtime.json.
 import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
@@ -16,9 +16,9 @@ export const bundleIdentifier = 'app.kipster.backend'
 const packageRoot = fileURLToPath(new URL('..', import.meta.url))
 const lsregister = '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
 
-export const installedApp = home => join(home, 'backend/Kipster.app')
+export const installedApp = home => join(home, 'backend/Kipster Backend.app')
 export const launcher = home => join(installedApp(home), 'Contents/MacOS/Kipster')
-export const packagedApp = (root = packageRoot) => join(root, 'launchers/macos/Kipster.app')
+export const packagedApp = (root = packageRoot) => join(root, 'launchers/macos/Kipster Backend.app')
 
 /** Checks the seal and identity of a backend app; returns its signing team (null when ad hoc). */
 export async function verifyApp(app, { requireTeam = false } = {}) {
@@ -62,18 +62,18 @@ export async function installApp(home, source, { requireTeam = false, runCommand
   const staging = join(dirname(target), '.staging-' + randomUUID())
   try {
     // ditto keeps the bundle exactly as signed; verify the copy, not the source.
-    if (process.platform === 'darwin') await runCommand('/usr/bin/ditto', [source, join(staging, 'Kipster.app')], { timeout: 60000, label: 'Copy Kipster app' })
-    else await cp(source, join(staging, 'Kipster.app'), { recursive: true, verbatimSymlinks: true })
-    if (process.platform === 'darwin') await verifyApp(join(staging, 'Kipster.app'), { requireTeam })
+    if (process.platform === 'darwin') await runCommand('/usr/bin/ditto', [source, join(staging, 'Kipster Backend.app')], { timeout: 60000, label: 'Copy Kipster app' })
+    else await cp(source, join(staging, 'Kipster Backend.app'), { recursive: true, verbatimSymlinks: true })
+    if (process.platform === 'darwin') await verifyApp(join(staging, 'Kipster Backend.app'), { requireTeam })
     let previous = null
     if (await exists(target)) {
       previous = join(dirname(target), '.previous-' + randomUUID())
       await onPrevious?.(previous)
       await rename(target, previous)
     }
-    await rename(join(staging, 'Kipster.app'), target)
+    await rename(join(staging, 'Kipster Backend.app'), target)
     await syncDirectory(dirname(target))
-    // Let Launch Services name the jobs' AssociatedBundleIdentifiers as Kipster.
+    // Let Launch Services name the jobs' AssociatedBundleIdentifiers as Kipster Backend.
     if (process.platform === 'darwin') await runCommand(lsregister, ['-f', target], { timeout: 30000 }).catch(() => {})
     return { changed: true, previous }
   } finally { await rm(staging, { recursive: true, force: true }) }
@@ -114,7 +114,7 @@ export const commandScript = home => `#!/bin/sh
 # Kipster commands for this installation. They run through the Kipster backend
 # app with the Node recorded in runtime.json.
 home=${quote(home)}
-app="$home/backend/Kipster.app/Contents/MacOS/Kipster"
+app="$home/backend/Kipster Backend.app/Contents/MacOS/Kipster"
 if [ -x "$app" ]; then exec "$app" --role cli --home "$home" -- "$@"; fi
 exec /usr/bin/env node "$home/bin/kipster.mjs" "$@"
 `

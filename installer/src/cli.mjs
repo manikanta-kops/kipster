@@ -29,9 +29,10 @@ const usage = `Usage:
 Run as the backend owner, without sudo. Core and the updater are login services
 in ~/Library/LaunchAgents: they start when the owner logs in and keep running
 while the screen is locked. They run through the Kipster app at
-<home>/backend/Kipster.app, so macOS shows their access as Kipster. permissions
-opens Full Disk Access for it. runtime selects the Node it starts. setup prepares
-this Mac in ~/.kipster one step at a time and prints one JSON line per call.
+"<home>/backend/Kipster Backend.app", so macOS shows their access as Kipster
+Backend. permissions opens Full Disk Access for it. runtime selects the Node it
+starts. setup prepares this Mac in ~/.kipster one step at a time and prints one
+JSON line per call.
 --no-launchd starts Core without registering jobs and prints the generated plists.
 Use a private host JSON for database credentials, or KIPSTER_DATABASE_URL.
 Core owns automatic update scheduling and idle-work policy.`
@@ -71,7 +72,7 @@ export async function permissions(home, { runCommand = run, log = console.log } 
   if (!await exists(app)) throw new Error(`${app} is missing. Reinstall Kipster.`)
   await runCommand('/usr/bin/open', ['-R', app], { label: 'Finder' })
   await runCommand('/usr/bin/open', [fullDiskAccess], { label: 'System Settings' })
-  log(`In Full Disk Access, drag Kipster from the Finder window into the list (or click + and press Command-Shift-G for ${app}), then turn Kipster on.`)
+  log(`In Full Disk Access, drag Kipster Backend from the Finder window into the list (or click + and press Command-Shift-G for ${app}), then turn Kipster Backend on.`)
   log(`Kips get the access when Core next starts; to restart it now: launchctl kickstart -k gui/${process.getuid()}/${templates(home, {})[0].label}`)
 }
 export async function main(args = process.argv.slice(2)) {

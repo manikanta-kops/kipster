@@ -129,10 +129,19 @@ test('installing on this Mac checks each step, hands failures to Claude and save
     .toBe(localBackendURL)
 })
 
-test('connecting to another device saves the address it is given', async ({
+test('connecting to another device saves the address once Kipster answers there', async ({
   page,
 }) => {
   await scriptSetup(page, {})
+  let up = false
+  await page.route('https://studio.example/**', async (route) => {
+    const url = new URL(route.request().url())
+    if (!up || !url.pathname.endsWith('/bootstrap')) return route.abort()
+    const response = await route.fetch({
+      url: new URL('/__test-core/connect' + url.pathname, page.url()).href,
+    })
+    return route.fulfill({ response })
+  })
   await page.goto('/tests/desktop.html')
   await expect(page.getByRole('button', { name: /Skip intro/ })).toBeVisible()
   await page.keyboard.press('Escape')
@@ -143,10 +152,65 @@ test('connecting to another device saves the address it is given', async ({
   await expect(page.getByLabel('Backend address')).toHaveValue('')
   await page.getByLabel('Backend address').fill('https://studio.example')
   await page.getByRole('button', { name: 'Connect', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText(
+    'Kipster did not answer at https://studio.example',
+  )
+  expect(
+    await page.evaluate((key) => localStorage.getItem(key), backendStorageKey),
+  ).toBeNull()
+  up = true
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
   await expect
     .poll(() =>
       page.evaluate((key) => localStorage.getItem(key), backendStorageKey),
     )
     .toBe('https://studio.example')
   expect(await calls(page)).toEqual([])
+})
+
+test('setup opens once a restarting Core answers', async ({ page }) => {
+  await page.addInitScript(({ key, url }) => localStorage.setItem(key, url), {
+    key: backendStorageKey,
+    url: localBackendURL,
+  })
+  let asked = 0
+  await page.route(`${localBackendURL}/**`, (route) => {
+    if (!route.request().url().endsWith('/v1/settings/onboarding'))
+      return route.abort()
+    asked += 1
+    if (asked < 3) return route.abort('connectionrefused')
+    return route.fulfill({
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      json: { version: 1, completed: false, completedAt: null },
+    })
+  })
+  await page.goto('/tests/desktop.html')
+  await expect(
+    page.getByRole('heading', { name: 'Workspace unavailable' }),
+  ).toBeVisible()
+  await expect(page.getByLabel('Set up Kipster')).toBeVisible()
+})
+
+test('Claude Code and Codex can both be installed when neither is there', async ({
+  page,
+}) => {
+  await scriptSetup(page, {
+    'check ai': [
+      {
+        ok: false,
+        needs: 'person',
+        detail: 'Neither Claude nor Codex is installed',
+        providers: providers(false).map((p) => ({ ...p, installed: false })),
+      },
+    ],
+  })
+  await page.goto('/tests/desktop.html')
+  await page.getByRole('button', { name: /Skip intro/ }).click()
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.getByRole('button', { name: 'Install Claude Code' }).click()
+  await page.getByRole('button', { name: 'Install Codex' }).click()
+  expect((await calls(page)).filter((c) => c.startsWith('terminal'))).toEqual([
+    'terminal claude-install',
+    'terminal codex-install',
+  ])
 })

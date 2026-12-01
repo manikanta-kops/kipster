@@ -6,6 +6,8 @@ import {
   type ReactNode,
 } from 'react'
 import { KipHead } from '../../components/Kip'
+import { backendURL } from '../../data/backend-connection'
+import { TextClient } from '../../data/text'
 import type {
   Platform,
   SetupProvider,
@@ -205,7 +207,7 @@ function TwoParts({ close }: { close: () => void }) {
   )
 }
 
-/** Asks for a backend address and saves it. */
+/** Asks for a backend address and saves it once Kipster answers there. */
 export function Connect({
   initial,
   initialError = '',
@@ -223,20 +225,37 @@ export function Connect({
 }) {
   const [draft, setDraft] = useState(initial)
   const [error, setError] = useState(initialError)
+  const [checking, setChecking] = useState(false)
+  async function submit() {
+    setError('')
+    let address: string
+    try {
+      address = backendURL(draft)
+    } catch (failure) {
+      return setError(
+        failure instanceof Error
+          ? failure.message
+          : 'The backend address could not be read.',
+      )
+    }
+    setChecking(true)
+    try {
+      await new TextClient(address).bootstrap(AbortSignal.timeout(10000))
+    } catch {
+      setChecking(false)
+      return setError(
+        `Kipster did not answer at ${address}. Check the address and that Kipster Backend is running there.`,
+      )
+    }
+    setChecking(false)
+    connect(address)
+  }
   return (
     <form
       className="ob-panel"
       onSubmit={(event) => {
         event.preventDefault()
-        try {
-          connect(draft)
-        } catch (failure) {
-          setError(
-            failure instanceof Error
-              ? failure.message
-              : 'The backend address could not be saved.',
-          )
-        }
+        if (!checking) void submit()
       }}
     >
       <h1>Connect to Kipster</h1>
@@ -274,8 +293,12 @@ export function Connect({
           </button>
         )}
         <span className="ob-grow" />
-        <button type="submit" className="ob-primary" disabled={!draft.trim()}>
-          Connect
+        <button
+          type="submit"
+          className="ob-primary"
+          disabled={checking || !draft.trim()}
+        >
+          {checking ? 'Checking' : 'Connect'}
         </button>
       </div>
     </form>
@@ -314,7 +337,7 @@ const rows: { id: RowId; title: string; detail?: string; working: string }[] = [
 
 const goals: Partial<Record<RowId, string>> = {
   database:
-    'Kipster’s PostgreSQL 18 with pgvector runs on port 5432 and accepts the kipster login saved in ~/.kipster/setup/database.json.',
+    'Homebrew’s postgresql@18 with pgvector runs, on any port, and accepts the kipster login saved in ~/.kipster/setup/database.json. Leave every other PostgreSQL on this Mac as it is.',
   backend:
     'Kipster Backend is installed in ~/.kipster/home and answers at http://127.0.0.1:43120/v1/bootstrap.',
 }
@@ -474,13 +497,22 @@ function Install({
           </p>
           <div className="ob-row-actions">
             {!providers.some((p) => p.installed) && (
-              <button
-                type="button"
-                className="ob-primary"
-                onClick={() => void setup.terminal('claude-install')}
-              >
-                Install Claude Code
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="ob-primary"
+                  onClick={() => void setup.terminal('claude-install')}
+                >
+                  Install Claude Code
+                </button>
+                <button
+                  type="button"
+                  className="ob-ghost"
+                  onClick={() => void setup.terminal('codex-install')}
+                >
+                  Install Codex
+                </button>
+              </>
             )}
             <button type="button" className="ob-ghost" onClick={again}>
               Check again
@@ -514,7 +546,7 @@ function Install({
         <>
           <p className="ob-small">
             {settingsOpened
-              ? 'In Full Disk Access, drag Kipster from the Finder window into the list, then turn it on.'
+              ? 'In Full Disk Access, drag Kipster Backend from the Finder window into the list, then turn it on.'
               : 'Lets kips read the files you point them to.'}
           </p>
           <div className="ob-row-actions">
@@ -534,7 +566,10 @@ function Install({
                     } else
                       set('disk', {
                         state: 'wait',
-                        status: result.error ?? 'Kipster did not restart',
+                        status:
+                          result.error ??
+                          result.detail ??
+                          'Kipster did not restart',
                       })
                   })
                 }}
@@ -570,7 +605,7 @@ function Install({
         goals[id] && `Goal: ${goals[id]}`,
         check.current &&
           `Check that must pass: ${check.current.replace('STEP', id)}`,
-        'Rules: don’t use sudo and never delete data.',
+        'Rules: stay in ~/.kipster and Kipster’s own database, don’t use sudo, never delete data and don’t change other apps.',
       ]
         .filter(Boolean)
         .join('\n')

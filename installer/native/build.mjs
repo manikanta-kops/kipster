@@ -3,7 +3,7 @@
 //
 //   node native/build.mjs [--out DIR] [--identity NAME] [--keychain FILE]
 //
-// Writes DIR/Kipster.app (default: launchers/macos, which npm packs). Without
+// Writes DIR/Kipster Backend.app (default: launchers/macos, which npm packs). Without
 // --identity the bundle is signed ad hoc, which is enough for tests but gives
 // no stable privacy identity. Release builds pass the Developer ID identity;
 // they are signed with the hardened runtime and a secure timestamp.
@@ -22,7 +22,7 @@ export function build({ out = join(packageRoot, 'launchers/macos'), identity = '
   if (process.platform !== 'darwin') throw new Error('Build the Kipster backend app on macOS.')
   const work = mkdtempSync(join(tmpdir(), 'kipster-backend-app-'))
   try {
-    const app = join(work, 'Kipster.app'), contents = join(app, 'Contents')
+    const app = join(work, 'Kipster Backend.app'), contents = join(app, 'Contents')
     mkdirSync(join(contents, 'MacOS'), { recursive: true })
     mkdirSync(join(contents, 'Resources'), { recursive: true })
     execFileSync('xcrun', ['clang', '-arch', 'arm64', '-mmacosx-version-min=13.0', '-fobjc-arc', '-O2', '-Wall', '-Wextra', '-Werror',
@@ -37,7 +37,7 @@ export function build({ out = join(packageRoot, 'launchers/macos'), identity = '
       ...(identity === '-' ? [] : ['--timestamp']), ...(keychain ? ['--keychain', keychain] : []), app], { stdio: 'inherit' })
     execFileSync('/usr/bin/codesign', ['--verify', '--strict', '--verbose=2', app], { stdio: 'inherit' })
     mkdirSync(out, { recursive: true })
-    const target = join(out, 'Kipster.app')
+    const target = join(out, 'Kipster Backend.app')
     rmSync(target, { recursive: true, force: true })
     renameSync(app, target)
     return target

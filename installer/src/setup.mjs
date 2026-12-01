@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto'
+import { appendFile, readFile, readdir, realpath } from 'node:fs/promises'
+import { connect } from 'node:net'
 import { homedir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { exists, json, privateDirectory, save } from './files.mjs'
@@ -13,7 +15,7 @@ export const steps = ['ai', 'brew', 'database', 'backend', 'disk']
 export const brewInstall = '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"'
 const brew = '/opt/homebrew/bin/brew'
 const pgBin = '/opt/homebrew/opt/postgresql@18/bin'
-const pgPort = 5432
+const pgData = '/opt/homebrew/var/postgresql@18'
 const corePort = 43120
 
 export function paths(root = join(homedir(), '.kipster')) {
@@ -53,21 +55,43 @@ async function providers(env) {
   ]
 }
 
-async function pgReady(env) {
-  try { await run(join(pgBin, 'pg_isready'), ['-q', '-h', '127.0.0.1', '-p', String(pgPort)], { env, timeout: 10000 }); return true } catch { return false }
-}
-function superuserURL(database) {
-  return `postgresql://${encodeURIComponent(userInfo().username)}@127.0.0.1:${pgPort}/${database}`
+/** The running PostgreSQL 18 that owns `data`, whatever its port. Another server never matches, even on the same port. */
+export async function postgres(env, data = pgData, bin = pgBin) {
+  let server
+  try {
+    const [pid, , , port, socket] = (await readFile(join(data, 'postmaster.pid'), 'utf8')).split('\n')
+    process.kill(Number(pid), 0)
+    await run(join(bin, 'pg_isready'), ['-q', '-h', socket, '-p', port], { env, timeout: 10000 })
+    server = { port: Number(port), socket, bin }
+  } catch { return null }
+  return await realpath(await sql(server, 'postgres', 'SHOW data_directory', env)) === await realpath(data) ? server : null
 }
 // Statements go through stdin so passwords never appear in process arguments.
-async function sql(database, statement, env) {
-  return run(join(pgBin, 'psql'), ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1', superuserURL(database)], { env, input: statement, timeout: 30000, label: 'PostgreSQL', sanitizeStderr: text => text })
+async function sql({ port, socket, bin }, database, statement, env) {
+  return run(join(bin, 'psql'), ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-h', socket, '-p', String(port), '-U', userInfo().username, database], { env, input: statement, timeout: 30000, label: 'PostgreSQL', sanitizeStderr: text => text })
 }
-async function databaseReady(files, env) {
+const answers = (port, host) => new Promise(resolve => {
+  const socket = connect({ port, host, timeout: 2000 })
+  socket.once('connect', () => { socket.destroy(); resolve(true) })
+  socket.once('timeout', () => { socket.destroy(); resolve(false) })
+  socket.once('error', () => resolve(false))
+})
+const taken = async port => await answers(port, '127.0.0.1') || await answers(port, '::1')
+/** Moves a stopped PostgreSQL 18 to a free port when another program uses its own. */
+export async function choosePort(env, data = pgData, bin = pgBin) {
+  let port = Number(await run(join(bin, 'postgres'), ['-D', data, '-C', 'port'], { env, timeout: 15000, label: 'PostgreSQL settings' }))
+  if (!await taken(port)) return port
+  // template1, template0 and postgres; anything more belongs to another app that expects this port.
+  if ((await readdir(join(data, 'base'))).filter(name => /^\d+$/.test(name)).length > 3) throw new Error(`PostgreSQL 18 cannot start because another program uses its port ${port}, and it already holds other databases. Stop that program, then check again.`)
+  while (await taken(port)) port++
+  await appendFile(join(data, 'postgresql.conf'), `\nport = ${port} # Kipster setup: the previous port was in use\n`)
+  return port
+}
+export async function databaseReady(files, env, bin = pgBin) {
   if (!await exists(join(files.setup, 'database.json'))) return 'Kipster’s database is not set up yet.'
   const saved = await json(join(files.setup, 'database.json'))
   try {
-    const row = await new Database(saved, pgBin, env).query("SELECT current_setting('server_version_num')::int/10000 || ' ' || EXISTS(SELECT 1 FROM pg_extension WHERE extname='vector')")
+    const row = await new Database(saved, bin, env).query("SELECT current_setting('server_version_num')::int/10000 || ' ' || EXISTS(SELECT 1 FROM pg_extension WHERE extname='vector')")
     if (row !== '18 true') return 'Kipster’s database is missing PostgreSQL 18 or pgvector.'
   } catch { return 'Kipster’s database login does not connect.' }
   return null
@@ -96,7 +120,7 @@ export async function check(step, { files = paths(), env } = {}) {
   }
   if (step === 'database') {
     if (!await exists(join(pgBin, 'psql'))) return { ok: false, detail: 'PostgreSQL 18 is not installed' }
-    if (!await pgReady(env)) return { ok: false, detail: 'PostgreSQL 18 is not running' }
+    if (!await postgres(env)) return { ok: false, detail: 'PostgreSQL 18 is not running' }
     const problem = await databaseReady(files, env)
     return problem ? { ok: false, detail: problem } : { ok: true, detail: 'PostgreSQL 18 is running' }
   }
@@ -104,7 +128,7 @@ export async function check(step, { files = paths(), env } = {}) {
     if (!await exists(join(files.home, 'current'))) return { ok: false, detail: 'Kipster Backend is not installed' }
     return await coreHealthy() ? { ok: true, detail: 'Kipster Backend is running', url: `http://127.0.0.1:${corePort}` } : { ok: false, detail: 'Kipster Backend is installed but not responding' }
   }
-  if (step === 'disk') return { ok: false, detail: 'Turn on Kipster in Full Disk Access', needs: 'person' }
+  if (step === 'disk') return { ok: false, detail: 'Turn on Kipster Backend in Full Disk Access', needs: 'person' }
   throw new Error(`Unknown setup step: ${step}`)
 }
 
@@ -113,24 +137,31 @@ async function fixDatabase(files, env) {
   if (!await exists(join(pgBin, 'psql'))) missing.push('postgresql@18')
   if (!await exists('/opt/homebrew/opt/pgvector')) missing.push('pgvector')
   if (missing.length) await run(brew, ['install', ...missing], { env: { ...env, HOMEBREW_NO_AUTO_UPDATE: '1' }, timeout: 20 * 60000, label: 'Homebrew install', sanitizeStderr: text => text.split('\n').slice(-4).join(' ') })
-  if (!await pgReady(env)) {
-    await run(brew, ['services', 'start', 'postgresql@18'], { env, timeout: 120000, label: 'Starting PostgreSQL', sanitizeStderr: text => text })
-    for (let i = 0; i < 30 && !await pgReady(env); i++) await new Promise(resolve => setTimeout(resolve, 1000))
-    if (!await pgReady(env)) throw new Error(`PostgreSQL 18 did not start on port ${pgPort}. Another database server may already use this port.`)
+  let server = await postgres(env)
+  if (!server) {
+    const port = await choosePort(env)
+    // restart also starts a service that Homebrew thinks is running but failed to bind.
+    await run(brew, ['services', 'restart', 'postgresql@18'], { env, timeout: 120000, label: 'Starting PostgreSQL', sanitizeStderr: text => text })
+    for (let i = 0; i < 30 && !(server = await postgres(env)); i++) await new Promise(resolve => setTimeout(resolve, 1000))
+    if (!server) throw new Error(`PostgreSQL 18 did not start on port ${port}. See /opt/homebrew/var/log/postgresql@18.log.`)
   }
-  if (!await databaseReady(files, env)) return
+  if (await databaseReady(files, env)) await createDatabase(files, server, env)
+}
+/** Creates Kipster's own logins and database in `server` and saves how to reach them. */
+export async function createDatabase(files, server, env) {
   const password = randomBytes(24).toString('hex'), task = randomBytes(24).toString('hex')
-  const roles = (await sql('postgres', "SELECT string_agg(rolname, ',') FROM pg_roles WHERE rolname IN ('kipster','kipster_task')", env)).split(',')
-  await sql('postgres', `${roles.includes('kipster') ? 'ALTER' : 'CREATE'} ROLE kipster LOGIN PASSWORD '${password}'`, env)
-  await sql('postgres', `${roles.includes('kipster_task') ? 'ALTER' : 'CREATE'} ROLE kipster_task LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD '${task}'`, env)
-  if (!await sql('postgres', "SELECT 1 FROM pg_database WHERE datname='kipster'", env)) await sql('postgres', 'CREATE DATABASE kipster OWNER kipster', env)
-  await sql('postgres', 'REVOKE TEMPORARY ON DATABASE kipster FROM PUBLIC', env)
-  await sql('kipster', 'REVOKE CREATE ON SCHEMA public FROM PUBLIC', env)
-  await sql('kipster', 'CREATE EXTENSION IF NOT EXISTS vector', env)
+  const roles = (await sql(server, 'postgres', "SELECT string_agg(rolname, ',') FROM pg_roles WHERE rolname IN ('kipster','kipster_task')", env)).split(',')
+  await sql(server, 'postgres', `${roles.includes('kipster') ? 'ALTER' : 'CREATE'} ROLE kipster LOGIN PASSWORD '${password}'`, env)
+  await sql(server, 'postgres', `${roles.includes('kipster_task') ? 'ALTER' : 'CREATE'} ROLE kipster_task LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD '${task}'`, env)
+  if (!await sql(server, 'postgres', "SELECT 1 FROM pg_database WHERE datname='kipster'", env)) await sql(server, 'postgres', 'CREATE DATABASE kipster OWNER kipster', env)
+  await sql(server, 'postgres', 'REVOKE TEMPORARY ON DATABASE kipster FROM PUBLIC', env)
+  await sql(server, 'kipster', 'REVOKE CREATE ON SCHEMA public FROM PUBLIC', env)
+  await sql(server, 'kipster', 'CREATE EXTENSION IF NOT EXISTS vector', env)
+  const url = user => `postgresql://${user}@127.0.0.1:${server.port}/kipster`
   await save(join(files.setup, 'database.json'), {
-    databaseUrl: `postgresql://kipster:${password}@127.0.0.1:${pgPort}/kipster`,
-    taskDataUrl: `postgresql://kipster_task:${task}@127.0.0.1:${pgPort}/kipster`,
-    maintenanceUrl: superuserURL('kipster'),
+    databaseUrl: url(`kipster:${password}`),
+    taskDataUrl: url(`kipster_task:${task}`),
+    maintenanceUrl: url(encodeURIComponent(userInfo().username)),
   })
 }
 
@@ -156,7 +187,11 @@ export async function fix(step, { files = paths(), env, channel, catalog } = {})
   else if (step === 'disk') await permissions(files.home)
   else if (step === 'restart') await run('/bin/launchctl', ['kickstart', '-k', `gui/${process.getuid()}/${templates(files.home, {})[0].label}`], { env, timeout: 60000, label: 'Restarting Kipster Backend' })
   else throw new Error(`This step needs you: ${step}.`)
-  return step === 'restart' ? { ok: true, detail: 'Restarted' } : check(step, { files, env })
+  if (step === 'restart') {
+    for (let i = 0; i < 60 && !await coreHealthy(); i++) await new Promise(resolve => setTimeout(resolve, 1000))
+    return await coreHealthy() ? { ok: true, detail: 'Restarted' } : { ok: false, detail: 'Kipster Backend did not start again' }
+  }
+  return check(step, { files, env })
 }
 
 /** Runs one setup action and prints one JSON line for the app. */

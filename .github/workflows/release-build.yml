@@ -51,7 +51,7 @@ jobs:
       - name: Apply the next version
         if: inputs.snapshot != ''
         run: npx changeset version --snapshot "$SNAPSHOT"
-      # The installer ships Kipster.app, the identity macOS privacy uses for Core
+      # The installer ships Kipster Backend.app, the identity macOS privacy uses for Core
       # and its children. Publishing fails rather than ship it unsigned.
       - name: Sign and notarize the Kipster backend app
         if: matrix.package.backend
@@ -82,7 +82,7 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
           node installer/native/build.mjs --identity "$SIGNING_IDENTITY" --keychain "$keychain"
-          app=installer/launchers/macos/Kipster.app
+          app="installer/launchers/macos/Kipster Backend.app"
           codesign --verify --strict --verbose=2 "$app"
           codesign -d -r- "$app"
           ditto -c -k --keepParent "$app" "$RUNNER_TEMP/Kipster.zip"
