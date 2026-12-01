@@ -6,14 +6,14 @@
 //   node scripts/release.mjs notes <name>       that version's changelog section
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const read = path => JSON.parse(readFileSync(path, 'utf8'))
-const run = (program, args) => execFileSync(program, args, { cwd: root, stdio: ['ignore', 'inherit', 'inherit'] })
+const run = (program, args, env = process.env) => execFileSync(program, args, { cwd: root, env, stdio: ['ignore', 'inherit', 'inherit'] })
 
 export function packages() {
   return read(join(root, 'package.json')).workspaces
@@ -51,6 +51,23 @@ export function appBuildArgs(env = process.env) {
   return ['run', 'tauri', '-w', 'interface/kipster-ui', '--', 'build', '--ci',
     '--target', 'aarch64-apple-darwin', '--bundles', 'app,dmg',
     '--config', JSON.stringify({ bundle: { createUpdaterArtifacts: Boolean(env.TAURI_SIGNING_PRIVATE_KEY?.trim()) } })]
+}
+
+/** Tauri skips the disk image's window layout when CI is set. */
+export const appBuildEnv = (env = process.env) => ({ ...env, TAURI_BUNDLER_DMG_IGNORE_CI: 'true' })
+
+/** Fails unless the disk image opens with its background and icon positions. */
+export function verifyDmgLayout(dmg, exec = run) {
+  const volume = mkdtempSync(join(tmpdir(), 'kipster-dmg-'))
+  exec('hdiutil', ['attach', dmg, '-readonly', '-nobrowse', '-noautoopen', '-mountpoint', volume])
+  try {
+    for (const file of ['.DS_Store', '.background/background.tiff']) {
+      if (!existsSync(join(volume, file))) throw new Error(`The disk image has no window layout: ${file} is missing from ${basename(dmg)}.`)
+    }
+  } finally {
+    exec('hdiutil', ['detach', volume, '-force'])
+    rmdirSync(volume)
+  }
 }
 
 export function copyAppArtifacts(pkg, bundle, out, signed) {
@@ -134,9 +151,10 @@ async function build(pkg, out) {
   if (signed && !read(join(root, pkg.dir, 'src-tauri/tauri.conf.json')).plugins?.updater?.pubkey?.trim()) {
     throw new Error('Commit the public key from scripts/setup-updater-key.sh before signing app releases.')
   }
-  run('npm', appBuildArgs())
+  run('npm', appBuildArgs(), appBuildEnv())
   const target = process.env.CARGO_TARGET_DIR ? resolve(root, process.env.CARGO_TARGET_DIR) : join(root, pkg.dir, 'src-tauri/target')
   const files = copyAppArtifacts(pkg, join(target, 'aarch64-apple-darwin/release/bundle'), out, signed)
+  verifyDmgLayout(files[0])
   return [...files, await metadata(pkg, out)]
 }
 
