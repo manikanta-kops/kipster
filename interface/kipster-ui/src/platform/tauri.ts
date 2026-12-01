@@ -13,6 +13,7 @@ import type {
   NotificationPermission,
   NotificationTarget,
   Platform,
+  SetupResult,
 } from './platform'
 
 /** Rust commands in `src-tauri/src/notifications.rs`. */
@@ -67,6 +68,15 @@ export const tauriPlatform: Platform = {
   },
   recording: browserRecording,
   openExternal: (url) => invoke('open_external', { url }),
+  setup: macOS
+    ? {
+        prepare: () =>
+          invoke<{ version: string; check: string }>('setup_prepare'),
+        run: (action, step) =>
+          invoke<SetupResult>('setup_step', { action, step }),
+        terminal: (kind, prompt) => invoke('setup_terminal', { kind, prompt }),
+      }
+    : undefined,
   notifications: {
     supported: true,
     permission: () => invoke<NotificationPermission>('notification_permission'),

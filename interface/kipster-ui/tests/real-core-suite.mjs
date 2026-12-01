@@ -217,6 +217,16 @@ if (!process.env.KIPSTER_TEST_DATABASE_URL) {
         })
         if (!response.ok) throw Error(await response.text())
       }
+      // These checks start in the workspace; onboarding has its own checks.
+      const onboarded = await fetch(
+        `${core.url}/v1/settings/onboarding/complete`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ version: 1 }),
+        },
+      )
+      if (!onboarded.ok) throw Error(await onboarded.text())
       vite = await createServer({
         root: ui,
         plugins: [

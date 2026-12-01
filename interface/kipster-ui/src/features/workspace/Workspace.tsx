@@ -200,10 +200,13 @@ export function Workspace({
   endpoint,
   appearance,
   changeConnection,
+  openAdminKip = false,
 }: {
   endpoint: string
   appearance: Appearance
   changeConnection?: () => void
+  /** Opens the admin kip's chat once the workspace loads, as onboarding ends there. */
+  openAdminKip?: boolean
 }) {
   const [applicationUpdates] = useState(() => new ApplicationUpdates())
   const platform = useContext(PlatformContext)
@@ -733,6 +736,15 @@ export function Workspace({
           setLocalError('This selection could not be saved on this device.'),
       )
   }
+  const adminOpened = useRef(!openAdminKip)
+  const adminKipId = view?.agentRoles[0]?.agentId
+  useEffect(() => {
+    if (adminOpened.current || !appReady || !scope || !adminKipId) return
+    adminOpened.current = true
+    navigate({ target: 'installation', agentId: adminKipId })
+    // Runs once, when the workspace first has the admin kip.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appReady, scope, adminKipId])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.isComposing || document.querySelector('dialog[open]')) return

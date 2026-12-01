@@ -10,6 +10,7 @@ import { exists, json } from './files.mjs'
 import { installedApp } from './backend.mjs'
 import { run } from './process.mjs'
 import { templates } from './services.mjs'
+import { setup, steps } from './setup.mjs'
 
 const usage = `Usage:
   kipster install [--channel stable|next] [--version X] [--home DIR]
@@ -23,12 +24,14 @@ const usage = `Usage:
   kipster uninstall [--home DIR] [--delete-data] [--yes]
   kipster permissions [--home DIR]
   kipster runtime --node FILE [--home DIR]
+  kipster setup check|fix STEP [--channel stable|next] [--catalog URL]
 
 Run as the backend owner, without sudo. Core and the updater are login services
 in ~/Library/LaunchAgents: they start when the owner logs in and keep running
 while the screen is locked. They run through the Kipster app at
 <home>/backend/Kipster.app, so macOS shows their access as Kipster. permissions
-opens Full Disk Access for it. runtime selects the Node it starts.
+opens Full Disk Access for it. runtime selects the Node it starts. setup prepares
+this Mac in ~/.kipster one step at a time and prints one JSON line per call.
 --no-launchd starts Core without registering jobs and prints the generated plists.
 Use a private host JSON for database credentials, or KIPSTER_DATABASE_URL.
 Core owns automatic update scheduling and idle-work policy.`
@@ -38,9 +41,10 @@ function options(args) {
   const allowed = {
     install: ['channel', 'version', 'home', 'config', 'maintenance-config', 'pg-bin', 'catalog', 'no-launchd', 'health-timeout'],
     apply: ['home'], update: ['to', 'home'], status: ['home'], rollback: ['home', 'yes'], uninstall: ['home', 'delete-data', 'yes'], 'self-check': [],
-    permissions: ['home'], runtime: ['node', 'home'],
+    permissions: ['home'], runtime: ['node', 'home'], setup: ['channel', 'catalog'],
   }
   if (!allowed[command]) throw new Error(usage)
+  const rest = command === 'setup' ? args.splice(0, 2) : []
   for (let i = 0; i < args.length; i++) {
     const flag = args[i].slice(2)
     if (!args[i].startsWith('--') || !allowed[command].includes(flag)) throw new Error(usage)
@@ -53,6 +57,11 @@ function options(args) {
     }
   }
   if (command === 'runtime' && !result.node) throw new Error(usage)
+  if (command === 'setup') {
+    const [action, step] = rest
+    if (!['check', 'fix'].includes(action) || ![...steps, 'restart'].includes(step)) throw new Error(usage)
+    Object.assign(result, { action, step })
+  }
   return { command, ...result }
 }
 export const fullDiskAccess = 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles'
@@ -73,6 +82,10 @@ export async function main(args = process.argv.slice(2)) {
     console.log(JSON.stringify({ version: pkg.version, requestVersion: 1 })); return
   }
   await prerequisites()
+  if (parsed.command === 'setup') {
+    console.log(JSON.stringify(await setup(parsed.action, parsed.step, { channel: parsed.channel, catalog: parsed.catalog })))
+    return
+  }
   if (parsed.command === 'install') {
     const result = await install(parsed)
     console.log(JSON.stringify(result, null, 2))

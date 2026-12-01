@@ -22,6 +22,11 @@ const allowed = {
     reason:
       'Whether this app already asked the operating system for notification permission.',
   },
+  'features/onboarding/Onboarding.tsx': {
+    keys: ['permissionAskedKey'],
+    reason:
+      'Whether this app already asked the operating system for notification permission.',
+  },
   'platform/preferences.ts': {
     keys: ['`kipster:${key}`'],
     reason: 'The storage behind platform preferences.',

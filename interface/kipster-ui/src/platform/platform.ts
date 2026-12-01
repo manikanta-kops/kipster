@@ -29,6 +29,32 @@ export interface HostSetting {
   set(on: boolean): Promise<void>
 }
 
+export type SetupStep =
+  'ai' | 'brew' | 'database' | 'backend' | 'disk' | 'restart'
+export interface SetupProvider {
+  id: string
+  name: string
+  installed: boolean
+  signedIn: boolean
+}
+/** One `kipster setup` answer. `needs: 'person'` means only the person can finish the step. */
+export interface SetupResult {
+  step: SetupStep
+  ok: boolean
+  detail?: string
+  error?: string
+  needs?: 'person'
+  providers?: SetupProvider[]
+  url?: string
+}
+export type SetupTerminal =
+  | 'brew'
+  | 'claude-install'
+  | 'claude-login'
+  | 'codex-login'
+  | 'claude-fix'
+  | 'codex-fix'
+
 /** Host services, separate from the Kipster Protocol and execution adapters. */
 export interface Platform {
   attention?: { isForeground(): boolean }
@@ -55,6 +81,14 @@ export interface Platform {
   }
   /** Opens an http or https address in the default browser, outside the app. */
   openExternal?(url: string): Promise<void>
+  /** Installs Kipster Backend on this computer, one step at a time. */
+  setup?: {
+    /** Downloads the verified Node runtime and installer. `check` is the Terminal command that checks a step, with STEP in place of its name. */
+    prepare(): Promise<{ version: string; check: string }>
+    run(action: 'check' | 'fix', step: SetupStep): Promise<SetupResult>
+    /** Opens Terminal for a step only the person can finish. */
+    terminal(kind: SetupTerminal, prompt?: string): Promise<void>
+  }
   /** The app icon badge; 0 clears it. */
   badge?: { set(count: number): Promise<void> }
   app?: {
