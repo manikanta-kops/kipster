@@ -21,6 +21,6 @@
     "release:prepare": "node scripts/release.mjs prepare"
   },
   "devDependencies": {
-    "@changesets/cli": "3.0.3"
+    "@changesets/cli": "3.1.0"
   }
 }
