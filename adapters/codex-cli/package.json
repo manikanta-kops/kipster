@@ -28,11 +28,11 @@
   },
   "devDependencies": {
     "@kipster/core": "*",
-    "@types/node": "26.6.5",
+    "@types/node": "26.6.11",
     "typescript": "7.0.2"
   },
   "dependencies": {
     "jpeg-js": "0.4.4",
-    "libheif-js": "1.23.5"
+    "libheif-js": "1.23.7"
   }
 }
